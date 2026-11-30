@@ -23,7 +23,8 @@ Features:
 - **Feed updates:** daily, plus a weekly full reload; protection starts minutes after deployment.
 - **Self-test and status pages** at `/__malanta/test-block` and `/__malanta/status` on any site behind your
   Gateway, and **alerts** to a Slack, Teams or Google Chat webhook if feed loads fail or the index goes stale.
-- **Updates** through Dependabot pull requests on the `@malanta/cloudflare` package.
+- **Updates:** the Worker alerts when a new version is out; Deploy-button installs get a Dependabot pull
+  request, command-line installs run `npx @malanta/cloudflare@latest upgrade`.
 
 ## Requirements
 
@@ -33,9 +34,12 @@ Features:
 
 ## Setup
 
-Follow the [setup guide](docs/SETUP.md). In short: deploy with the button above, run
-`npx @malanta/cloudflare setup` once with a short-lived API token to create the allow list and the
-policy, then open `https://example.com/__malanta/test-block` from a device behind your Gateway.
+Follow the [setup guide](docs/SETUP.md). In short:
+
+1. Deploy with the button above, or without GitHub: `npx @malanta/cloudflare deploy`.
+2. Run `npx @malanta/cloudflare setup --apply` once with a short-lived API token, to create the allow list
+   and the policy.
+3. Open `https://example.com/__malanta/test-block` from a device behind your Gateway.
 
 ## Repository
 

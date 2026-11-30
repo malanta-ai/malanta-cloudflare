@@ -23,16 +23,33 @@ You need:
   this integration does not apply yet; ask Malanta about the DNS option.
 - **Workers Paid** on the same Cloudflare account. The feed load runs as a Cloudflare Workflow.
 - **A Malanta API key.** Ask your Malanta contact if you don't have one.
-- **A GitHub account**, for the Deploy button (it creates a copy of the template in your GitHub account).
+- **For the Deploy button: a GitHub or GitLab account** (it creates a copy of the template in your account).
+  Without one, install from the command line instead (Step 1, option B); that needs Node.js 20 or later.
 - **Cloudflare permissions** to deploy Workers and to edit Zero Trust policies.
 
 ## Step 1: Deploy the Worker
+
+### Option A: the Deploy button (GitHub or GitLab)
 
 1. Click the **Deploy to Cloudflare** button in the
    [template's README](https://github.com/malanta-ai/malanta-cloudflare/tree/main/template).
 2. Choose your Cloudflare account and keep the Worker name `malanta-inline`.
 3. When asked for `MALANTA_API_KEY`, paste your Malanta API key.
 4. Deploy.
+
+### Option B: from the command line (no GitHub needed)
+
+1. In the Cloudflare dashboard, create an API token for your account with **Workers Scripts: Edit**,
+   **Workers KV Storage: Edit** and **Zero Trust: Edit**. Give it a short expiry. The same token works for
+   Step 2.
+2. On any computer with Node.js 20 or later, run:
+
+   ```sh
+   npx @malanta/cloudflare deploy
+   ```
+
+   It asks for the token and your Malanta API key without showing them (or reads `CLOUDFLARE_API_TOKEN`
+   and `MALANTA_API_KEY`). If the token reaches more than one account, add `--account <account ID>`.
 
 Cloudflare creates the Worker, its storage (a KV namespace) and its feed-load Workflow. Within 15 minutes
 the first feed load starts. Five minutes later the first part of the feed is indexed, and coverage grows
@@ -55,7 +72,7 @@ Two objects connect the Worker to Gateway:
 The tool checks the prerequisites, then creates both objects (the policy disabled) or brings them up to date.
 It changes nothing unless you pass `--apply`.
 
-1. In the Cloudflare dashboard, create an API token for your account with **Zero Trust: Edit** and
+1. Use the token from Step 1, option B, or create one for your account with **Zero Trust: Edit** and
    **Workers Scripts: Read**. Give it a short expiry.
 2. Run, on any computer with Node.js 20 or later:
 
@@ -134,9 +151,16 @@ If a site your users need is blocked or warned on:
 
 ## Updates
 
-Your copy of the template includes a Dependabot configuration. When Malanta releases a new version of the
-`@malanta/cloudflare` package, Dependabot opens a pull request in your repository; merging it deploys the
-update through Workers Builds. To roll back, deploy the previous version from the Worker's Deployments page.
+Once a day the Worker checks whether a newer version of the `@malanta/cloudflare` package exists (it fetches
+only the version number from the npm registry). When one does, it alerts once and the status page shows it.
+
+- **Deploy button installs:** your copy of the template includes a Dependabot configuration, so a pull
+  request appears in your repository. Merging it deploys the update through Workers Builds.
+- **Command-line installs:** run `npx @malanta/cloudflare@latest upgrade` with a token as in Step 1,
+  option B. It keeps your settings, secrets, data and schedule.
+
+To roll back, deploy the previous version from the Worker's Deployments page. To turn the version check
+off, set the variable `UPDATE_CHECK` to `off`.
 
 ## Troubleshooting
 

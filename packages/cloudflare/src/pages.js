@@ -96,7 +96,7 @@ export function renderStatus(st, assets) {
   const bad = st.problems.length > 0;
   const body = `<span class="tag">${bad ? "Needs attention" : "Healthy"}</span><h1>Malanta status</h1>
 ${bad ? `<ul class="problems">${st.problems.map((p) => `<li>${escapeHtml(p.message)}</li>`).join("")}</ul>` : "<p>Feed loads are running and the index is current.</p>"}
-<dl>${row("Mode", st.mode)}${indexRows}${load}${copy}${row("Alerts", st.webhook ? "webhook set" : "no webhook set (Worker log only)")}${row("Worker version", st.worker_version)}${row("Checked", `${st.checked_at} UTC`)}</dl>
+<dl>${row("Mode", st.mode)}${indexRows}${load}${copy}${row("Alerts", st.webhook ? "webhook set" : "no webhook set (Worker log only)")}${row("Version", `${st.package_version || "?"}${st.latest_version ? ` (${st.latest_version} available: npx @malanta/cloudflare@latest upgrade)` : ""}`)}${row("Worker deployment", st.worker_version)}${row("Checked", `${st.checked_at} UTC`)}</dl>
 <div class="actions"><a class="link" href="/__malanta/test-block">Block test</a><a class="link" href="/__malanta/test-warn">Warn test</a><a class="link" href="/__malanta/status?format=json">JSON</a></div>`;
   return shell(`status${bad ? " bad" : ""}`, "Malanta status", body, assets);
 }

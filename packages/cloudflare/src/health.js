@@ -67,7 +67,7 @@ export async function runHealth(env, now, { manifest, current, status }) {
   return problems;
 }
 
-async function notify(env, state, p) {
+export async function notify(env, state, p) {
   console.log(JSON.stringify({ worker: "malanta", ts: new Date().toISOString(), event: "alert",
                                state, kind: p.kind, message: p.message }));
   if (!env.ALERT_WEBHOOK_URL) return;

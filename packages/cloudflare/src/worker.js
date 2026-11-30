@@ -7,7 +7,9 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { indexState, loadIndex, refreshIndex, decideIndex } from "./index-store.js";
 import { renderPage, renderStatus } from "./pages.js";
 import { onSchedule, readLoadState } from "./schedule.js";
-import { runHealth, assessHealth, FAILURE_KEY, FIRST_KEY } from "./health.js";
+import { runHealth, assessHealth, notify, FAILURE_KEY, FIRST_KEY } from "./health.js";
+import { checkForUpdate, compareVersions, LATEST_KEY } from "./update.js";
+import { VERSION } from "./version.js";
 import { logoSvg, fonts } from "./brand-assets.js";
 import { FeedLoad } from "./workflow.js";
 // TaxiiLoad: an earlier name of FeedLoad, kept for deployments that bind it.
@@ -90,13 +92,16 @@ export class GatewayMiddleware extends WorkerEntrypoint {
   async status(mode) {
     const now = new Date();
     const { current, manifest, status } = await readLoadState(this.env);
-    const [lastFailure, first] = await Promise.all([
-      this.env.VERDICTS.get(FAILURE_KEY, { type: "json" }), this.env.VERDICTS.get(FIRST_KEY)]);
+    const [lastFailure, first, latest] = await Promise.all([
+      this.env.VERDICTS.get(FAILURE_KEY, { type: "json" }), this.env.VERDICTS.get(FIRST_KEY),
+      this.env.VERDICTS.get(LATEST_KEY, { type: "json" })]);
     const copy = indexState();
     const hours = (t) => Math.round((now - Date.parse(t)) / 360_000) / 10;
     return {
       mode,
       worker_version: this.version(),
+      package_version: VERSION,
+      latest_version: latest?.version && compareVersions(VERSION, latest.version) < 0 ? latest.version : null,
       index: manifest ? { version: manifest.version, built_at: manifest.built_at?.slice(0, 19).replace("T", " "),
                           age_hours: manifest.built_at ? hours(manifest.built_at) : null, partial: Boolean(manifest.partial),
                           pages: manifest.pages ?? null, block: manifest.block_count, warn: manifest.warn_count,
@@ -196,6 +201,8 @@ export default {
       const state = await readLoadState(env);
       await runHealth(env, now, state).catch((err) =>
         log({ event: "error", stage: "health", error: String(err && err.stack || err) }));
+      await checkForUpdate(env, now, (s, p) => notify(env, s, p)).catch((err) =>
+        log({ event: "error", stage: "update_check", error: String(err && err.stack || err) }));
       const r = await onSchedule(controller.cron, env, now, state);
       if (r.action !== "none") log({ event: "schedule", cron: controller.cron, ...r });
     } catch (err) {
