@@ -1,0 +1,17 @@
+{
+  "name": "@malanta/cloudflare",
+  "version": "0.1.0",
+  "description": "Malanta Pre-Attack Intelligence & Prevention for Cloudflare Gateway: a Worker that enforces Malanta's pre-attack indicators through a Gateway Forward policy, and a one-time setup tool.",
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./src/worker.js" },
+  "bin": { "malanta-cloudflare": "bin/malanta-cloudflare.js" },
+  "files": ["src", "bin", "brand/fonts/OFL.txt", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build:assets": "node scripts/build-assets.mjs"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/malanta-ai/malanta-cloudflare.git", "directory": "packages/cloudflare" },
+  "publishConfig": { "access": "public" }
+}

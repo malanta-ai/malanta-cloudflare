@@ -1,0 +1,161 @@
+# Setup guide: Malanta Pre-Attack Intelligence & Prevention for Cloudflare Gateway
+
+Malanta finds attack infrastructure while it is being prepared: domains registered and set up for phishing,
+malware delivery and command-and-control, before the attacks they serve are launched. This integration
+blocks or warns on those domains for your users, through your Cloudflare Gateway.
+
+**How it works.** A Worker in your Cloudflare account reads Malanta's feed of pre-attack indicators with
+your Malanta API key and keeps an index of it. A Gateway HTTP policy sends each web request to the Worker,
+which blocks it, shows a warning, or lets it through, in about a millisecond.
+
+**What leaves your account.** Only the Worker's requests to Malanta's feed, authenticated with your
+Malanta API key. Your traffic, your users' identities and the Worker's logs stay in your Cloudflare account.
+
+Setup takes about 15 minutes. Protection starts about 20 minutes after deployment and covers the full
+feed within a few hours.
+
+## Before you start
+
+You need:
+
+- **Cloudflare Gateway with HTTP filtering and TLS decryption.** Your devices send traffic to Gateway
+  (usually with the WARP client) and trust the Gateway certificate. If you filter only DNS with Gateway,
+  this integration does not apply yet; ask Malanta about the DNS option.
+- **Workers Paid** on the same Cloudflare account. The feed load runs as a Cloudflare Workflow.
+- **A Malanta API key.** Ask your Malanta contact if you don't have one.
+- **A GitHub account**, for the Deploy button (it creates a copy of the template in your GitHub account).
+- **Cloudflare permissions** to deploy Workers and to edit Zero Trust policies.
+
+## Step 1: Deploy the Worker
+
+1. Click the **Deploy to Cloudflare** button in the
+   [template's README](https://github.com/malanta-ai/malanta-cloudflare/tree/main/template).
+2. Choose your Cloudflare account and keep the Worker name `malanta-inline`.
+3. When asked for `MALANTA_API_KEY`, paste your Malanta API key.
+4. Deploy.
+
+Cloudflare creates the Worker, its storage (a KV namespace) and its feed-load Workflow. Within 15 minutes
+the first feed load starts. Five minutes later the first part of the feed is indexed, and coverage grows
+until the load finishes, a few hours later. After that, the feed updates daily at 01:00 UTC, with a full
+reload on Sundays.
+
+The Worker starts in **report-only** mode: it logs what it would block and blocks nothing.
+
+## Step 2: Create the policy and the allow list
+
+Two objects connect the Worker to Gateway:
+
+- **`Malanta allow list`**, a Zero Trust list of domains Malanta must never block or warn on. Your admins
+  manage it like any other list.
+- **`Malanta Pre-Attack Intelligence & Prevention (HTTP inline)`**, an HTTP policy with the **Forward**
+  action that sends requests to the Worker, except for domains on the allow list.
+
+### Option A: the setup tool (recommended)
+
+The tool checks the prerequisites, then creates both objects (the policy disabled) or brings them up to date.
+It changes nothing unless you pass `--apply`.
+
+1. In the Cloudflare dashboard, create an API token for your account with **Zero Trust: Edit** and
+   **Workers Scripts: Read**. Give it a short expiry.
+2. Run, on any computer with Node.js 20 or later:
+
+   ```sh
+   export CLOUDFLARE_API_TOKEN=<the token>
+   npx @malanta/cloudflare setup            # checks, and shows what it would do
+   npx @malanta/cloudflare setup --apply    # makes the changes
+   ```
+
+   If the token reaches more than one account, add `--account <account ID>`.
+3. **Delete the token.** The Worker never needs one.
+
+### Option B: by hand in the dashboard
+
+1. Create a list named `Malanta allow list`, type **Domains**. It can stay empty.
+2. Create a Gateway **HTTP** policy:
+   - Name: `Malanta Pre-Attack Intelligence & Prevention (HTTP inline)`
+   - Traffic, in the expression editor:
+     `http.request.host matches ".*" and not any(http.request.domains[*] in $<allow list ID without dashes>)`
+   - Action: **Forward**, to the Worker `malanta-inline`
+   - Order: after your other HTTP policies
+   - Leave it disabled for now.
+
+## Step 3: Test
+
+1. Enable the policy.
+2. On a device that sends traffic through Gateway, open
+   **`https://example.com/__malanta/test-block`**. You should see Malanta's block page, marked as a
+   self-test. `https://example.com/__malanta/test-warn` shows the warning page. These test pages work in
+   every mode and block nothing real.
+3. Open **`https://example.com/__malanta/status`**. It shows the mode, the index (how much of the feed is
+   loaded, and how old it is), the current feed load and any problems. Add `?format=json` for scripts.
+
+If the test page doesn't appear, see [Troubleshooting](#troubleshooting).
+
+## Step 4: Choose the mode
+
+The mode is the Worker's `MODE` variable (Worker > Settings > Variables and Secrets):
+
+| Mode | What users see |
+|---|---|
+| `report-only` (default) | Nothing. Matches are logged in the Worker's logs as `"event":"match"`. |
+| `warn` | A warning page on matching sites, with a choice to continue for one hour. |
+| `enforce` | High-confidence matches are blocked; the others get the warning page. |
+
+A good path: a few days in `report-only`, review the matches in the Worker's logs (Workers > `malanta-inline` >
+Observability), allow-list anything you must keep, then switch to `enforce`.
+
+Optional settings, in the same place:
+
+- `ORG_NAME`: your organization's name on the block page ("Acme Corp blocks it to keep you safe").
+- `SUPPORT_CONTACT`: adds a "Contact your security team" button, either `mailto:security@example.com`
+  (the email subject includes the site and reference) or the address of your ticket form (`https://...`).
+- `ADMIN_EMAILS`: limits the status page to these users (comma-separated). Empty: anyone behind your Gateway.
+- `ALERT_WEBHOOK_URL` (secret): a Slack, Microsoft Teams or Google Chat incoming webhook for alerts.
+
+## Alerts and status
+
+The Worker checks itself every 15 minutes and alerts when:
+
+- a feed load fails (failed loads are retried within an hour);
+- the index is more than 48 hours old;
+- there is still no complete index a day after deployment.
+
+Each problem alerts once, again daily while it lasts, and once when it clears. Alerts go to
+`ALERT_WEBHOOK_URL` if set, and always to the Worker's logs. The status page shows the same information.
+
+## False positives and the allow list
+
+If a site your users need is blocked or warned on:
+
+1. Add its domain to **`Malanta allow list`**. An entry covers the domain and all its subdomains and takes
+   effect within about a minute. Allow-listed requests never reach the Worker.
+2. Report it to Malanta at support@malanta.ai with the site, the reference and the time shown on the block
+   page, so Malanta can correct the feed. A corrected indicator reaches your Worker with the next daily update.
+
+## Updates
+
+Your copy of the template includes a Dependabot configuration. When Malanta releases a new version of the
+`@malanta/cloudflare` package, Dependabot opens a pull request in your repository; merging it deploys the
+update through Workers Builds. To roll back, deploy the previous version from the Worker's Deployments page.
+
+## Troubleshooting
+
+**The self-test shows the normal example.com page.**
+- Is the policy enabled, and is it after (not blocked by) a policy that ends evaluation earlier, such as an
+  Allow or Do Not Inspect policy that matches example.com?
+- Is TLS decryption on, and is the device's traffic going through Gateway (WARP connected)?
+- Is example.com on the allow list? Test on another site you can reach: `https://<site>/__malanta/test-block`.
+
+**The status page says the index is not built yet.** The first load starts within 15 minutes of deployment.
+If it doesn't, check that `MALANTA_API_KEY` is set (Worker > Settings > Variables and Secrets) and look for
+errors in the Worker's logs.
+
+**Requests fail with a Gateway error.** Gateway blocks requests if the Worker itself fails, which the
+Worker is built never to do. Disable the policy to restore traffic, and contact Malanta with the time.
+
+## Uninstall
+
+1. Delete the policy `Malanta Pre-Attack Intelligence & Prevention (HTTP inline)` and the list
+   `Malanta allow list`.
+2. Delete the Worker `malanta-inline`, its KV namespace and the Workflow `malanta-feed-load`.
+3. Optionally, delete your copy of the template repository in GitHub.

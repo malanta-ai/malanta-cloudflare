@@ -1,0 +1,16 @@
+{
+  "name": "malanta-inline",
+  "private": true,
+  "description": "Malanta Pre-Attack Intelligence & Prevention for Cloudflare Gateway (Worker template).",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "setup": "malanta-cloudflare setup"
+  },
+  "dependencies": {
+    "@malanta/cloudflare": "^0.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

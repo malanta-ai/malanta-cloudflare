@@ -1,0 +1,2 @@
+# Your Malanta API key, used only to read Malanta's TAXII feed. Get it from your Malanta account.
+MALANTA_API_KEY=

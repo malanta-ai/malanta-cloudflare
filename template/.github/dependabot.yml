@@ -1,0 +1,10 @@
+# Opens a pull request when a new version of the Malanta package is released. Merging it deploys the
+# update through Workers Builds. See docs/SETUP.md, "Updates".
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "@malanta/cloudflare"

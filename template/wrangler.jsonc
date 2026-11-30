@@ -1,0 +1,32 @@
+{
+  // Malanta Pre-Attack Intelligence & Prevention for Cloudflare Gateway. Setup guide: docs/SETUP.md in
+  // https://github.com/malanta-ai/malanta-cloudflare. All logic is in the @malanta/cloudflare package.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "malanta-inline",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-30",
+  // Gateway calls the Worker through the Forward policy; it has no public URL.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // The feed load: reads Malanta's TAXII server with your Malanta API key (secret MALANTA_API_KEY).
+  "workflows": [ { "name": "malanta-feed-load", "binding": "TAXII_LOAD", "class_name": "FeedLoad" } ],
+  // The index of Malanta's feed, built by the feed load. Created on first deploy.
+  "kv_namespaces": [ { "binding": "VERDICTS" } ],
+  // A check every 15 minutes (first load after install, retries, health alerts), and the daily update.
+  // The daily time is only this second cron (UTC); change it here if you like. Sundays run a full reload.
+  "triggers": { "crons": ["*/15 * * * *", "0 1 * * *"] },
+  "vars": {
+    // report-only (log matches, block nothing) | warn | enforce
+    "MODE": "report-only",
+    // Shown on the block page: "<ORG_NAME> blocks it to keep you safe."
+    "ORG_NAME": "",
+    // A "Contact your security team" button: mailto:security@example.com or https://your-ticket-form
+    "SUPPORT_CONTACT": "",
+    // Limit /__malanta/status to these users (comma-separated emails); empty = anyone behind your Gateway
+    "ADMIN_EMAILS": ""
+  }
+  // Secrets (Settings > Variables and Secrets): MALANTA_API_KEY (required); ALERT_WEBHOOK_URL (optional:
+  // a Slack, Teams or Google Chat webhook for alerts about failed loads or a stale index).
+}
