@@ -11,7 +11,7 @@ phishing, malware delivery and command-and-control, caught before the attacks th
 - A Worker in **your** Cloudflare account reads Malanta's feed of pre-attack indicators (STIX 2.1 over TAXII)
   with your Malanta API key, and keeps an index of it in memory.
 - A Gateway HTTP policy with the **Forward** action sends each web request to the Worker, which blocks it,
-  shows a warning, or lets it through, adding a few milliseconds.
+  shows a warning, or lets it through.
 - There is no Malanta service in the path. Your traffic, your users' identities and the logs stay in your
   Cloudflare account; only the Worker's requests to Malanta's feed leave it.
 

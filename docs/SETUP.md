@@ -6,7 +6,7 @@ blocks or warns on those domains for your users, through your Cloudflare Gateway
 
 **How it works.** A Worker in your Cloudflare account reads Malanta's feed of pre-attack indicators with
 your Malanta API key and keeps an index of it. A Gateway HTTP policy sends each web request to the Worker,
-which blocks it, shows a warning, or lets it through, in about a millisecond.
+which blocks it, shows a warning, or lets it through.
 
 **What leaves your account.** Only the Worker's requests to Malanta's feed, authenticated with your
 Malanta API key. Your traffic, your users' identities and the Worker's logs stay in your Cloudflare account.
