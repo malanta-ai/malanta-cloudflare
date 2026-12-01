@@ -110,7 +110,8 @@ If the test page doesn't appear, see [Troubleshooting](#troubleshooting).
 
 ## Step 4: Choose the mode
 
-The mode is the Worker's `MODE` variable (Worker > Settings > Variables and Secrets):
+The mode is the Worker's `MODE` variable. Add or change it in the dashboard (Worker > Settings > Variables and
+Secrets); settings you make there survive updates. If it isn't set, the Worker runs in `report-only`.
 
 | Mode | What users see |
 |---|---|

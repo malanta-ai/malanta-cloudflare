@@ -17,16 +17,14 @@
   // A check every 15 minutes (first load after install, retries, health alerts), and the daily update.
   // The daily time is only this second cron (UTC); change it here if you like. Sundays run a full reload.
   "triggers": { "crons": ["*/15 * * * *", "0 1 * * *"] },
-  "vars": {
-    // report-only (log matches, block nothing) | warn | enforce
-    "MODE": "report-only",
-    // Shown on the block page: "<ORG_NAME> blocks it to keep you safe."
-    "ORG_NAME": "",
-    // A "Contact your security team" button: mailto:security@example.com or https://your-ticket-form
-    "SUPPORT_CONTACT": "",
-    // Limit /__malanta/status to these users (comma-separated emails); empty = anyone behind your Gateway
-    "ADMIN_EMAILS": ""
-  }
+  // Settings live in the dashboard (Worker > Settings > Variables and Secrets) and survive updates
+  // (keep_vars). None are needed to start:
+  //   MODE             report-only (default: log matches, block nothing) | warn | enforce
+  //   ORG_NAME         shown on the block page: "<ORG_NAME> blocks it to keep you safe."
+  //   SUPPORT_CONTACT  a "Contact your security team" button: mailto:security@example.com or https://your-ticket-form
+  //   ADMIN_EMAILS     limit /__malanta/status to these users (comma-separated); empty = anyone behind your Gateway
+  //   STALE_HOURS      alert when the index is older than this (default 48); UPDATE_CHECK=off stops the version check
+  "keep_vars": true
   // Secrets (Settings > Variables and Secrets): MALANTA_API_KEY (required); ALERT_WEBHOOK_URL (optional:
   // a Slack, Teams or Google Chat webhook for alerts about failed loads or a stale index).
 }
