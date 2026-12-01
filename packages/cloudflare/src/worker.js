@@ -7,6 +7,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { indexState, loadIndex, refreshIndex, decideIndex } from "./index-store.js";
 import { renderPage, renderStatus } from "./pages.js";
 import { onSchedule, readLoadState } from "./schedule.js";
+import { forwarder } from "./forward.js";
 import { runHealth, assessHealth, notify, FAILURE_KEY, FIRST_KEY } from "./health.js";
 import { checkForUpdate, compareVersions, LATEST_KEY } from "./update.js";
 import { VERSION } from "./version.js";
@@ -35,6 +36,7 @@ export class GatewayMiddleware extends WorkerEntrypoint {
       log({ event: "error", stage: "parse", error: String(err) });
       return next(request);
     }
+    const pass = forwarder(next);
     try {
       if (url.pathname === CONTINUE_PATH) return await this.acknowledge(request, url, host);
       const mode = this.env.MODE || "report-only";
@@ -47,7 +49,7 @@ export class GatewayMiddleware extends WorkerEntrypoint {
       if (url.pathname === STATUS_PATH) {
         const user = await safeEmail(context);
         const admins = (this.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-        if (admins.length && !admins.includes((user || "").toLowerCase())) return next(request);
+        if (admins.length && !admins.includes((user || "").toLowerCase())) return pass.forward(request);
         log({ event: "status_view", host, user, version: this.version() });
         const st = await this.status(mode);
         if (url.searchParams.get("format") === "json") {
@@ -57,11 +59,11 @@ export class GatewayMiddleware extends WorkerEntrypoint {
       }
 
       const match = await this.lookupIndex(host, url.pathname, started);
-      if (match === TIMEOUT) return next(request);
-      return await this.act(request, url, host, match, mode, context, started, next);
+      if (match === TIMEOUT) return pass.forward(request);
+      return await this.act(request, url, host, match, mode, context, started, (r) => pass.forward(r));
     } catch (err) {
-      log({ event: "error", stage: "handle", host, error: String(err && err.stack || err) });
-      return next(request);
+      log({ event: "error", stage: "handle", host, forwarded: pass.forwarded, error: String(err && err.stack || err) });
+      return pass.recover(request);
     }
   }
 
@@ -119,30 +121,26 @@ export class GatewayMiddleware extends WorkerEntrypoint {
     return globalThis.__malantaIsolate;
   }
 
+  // Errors propagate to handle(), whose recovery passes the request on at most once.
   async act(request, url, host, match, mode, context, started, next) {
-    try {
-      if (!match) {
-        log({ event: "pass", host, path: url.pathname, ms: Date.now() - started, version: this.version(), isolate: this.isolate(),
-              proto: context.networkProtocol, embedded: context.embeddedProtocols });
-        return next(request);
-      }
-
-      const navigation = (request.headers.get("accept") || "").includes("text/html");
-      const action = chooseAction(mode, match.tier, navigation);
-      const acked = action === "warn" && (await this.hasValidAck(request, host));
-      const user = await safeEmail(context);
-      log({ event: "match", host, path: url.pathname, user, tier: match.tier, kind: match.kind,
-            matched: match.value, ref: match.ref, mode, action: acked ? "warn-acknowledged" : action,
-            categories: context.domainCategories, policy: context.policyId, ms: Date.now() - started,
-            version: this.version(), proto: context.networkProtocol, embedded: context.embeddedProtocols });
-
-      if (action === "block") return blockResponse(this.env, host, match, navigation);
-      if (action === "warn" && !acked) return await this.warnResponse(host, url, match);
-      return next(acked ? withoutAckCookie(request) : request);
-    } catch (err) {
-      log({ event: "error", stage: "handle", host, error: String(err && err.stack || err) });
+    if (!match) {
+      log({ event: "pass", host, path: url.pathname, ms: Date.now() - started, version: this.version(), isolate: this.isolate(),
+            proto: context.networkProtocol, embedded: context.embeddedProtocols });
       return next(request);
     }
+
+    const navigation = (request.headers.get("accept") || "").includes("text/html");
+    const action = chooseAction(mode, match.tier, navigation);
+    const acked = action === "warn" && (await this.hasValidAck(request, host));
+    const user = await safeEmail(context);
+    log({ event: "match", host, path: url.pathname, user, tier: match.tier, kind: match.kind,
+          matched: match.value, ref: match.ref, mode, action: acked ? "warn-acknowledged" : action,
+          categories: context.domainCategories, policy: context.policyId, ms: Date.now() - started,
+          version: this.version(), proto: context.networkProtocol, embedded: context.embeddedProtocols });
+
+    if (action === "block") return blockResponse(this.env, host, match, navigation);
+    if (action === "warn" && !acked) return await this.warnResponse(host, url, match);
+    return next(acked ? withoutAckCookie(request) : request);
   }
 
   version() {

@@ -89,7 +89,7 @@ export function renderStatus(st, assets) {
   const ix = st.index;
   const indexRows = ix
     ? row("Built", `${ix.built_at} UTC (${ix.age_hours} h ago)`) + row("State", ix.partial ? `partial, ${ix.pages} pages read so far` : "complete") +
-      row("Entries", `${ix.block.toLocaleString("en-US")} block, ${ix.warn.toLocaleString("en-US")} warn`) + row("Version", ix.version)
+      row("Entries", `${ix.block.toLocaleString("en-US")} block, ${ix.warn.toLocaleString("en-US")} warn`) + row("Index version", ix.version)
     : row("Index", "not built yet");
   const load = st.load ? row("Load", `${st.load.mode} ${st.load.id}: ${st.load.status}`) + row("Started", `${st.load.started} UTC`) : row("Load", "none yet");
   const copy = st.copy ? row("This Worker copy", `index version ${st.copy.version}${st.copy.partial ? " (partial)" : ""}`) : row("This Worker copy", "index not loaded yet");
