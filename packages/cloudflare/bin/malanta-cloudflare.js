@@ -3,10 +3,12 @@
 //   npx @malanta/cloudflare deploy     deploy the Worker (no GitHub needed)
 //   npx @malanta/cloudflare setup      check prerequisites; create the allow list and the Forward policy
 //   npx @malanta/cloudflare upgrade    deploy this version over an existing Worker, keeping its settings
+//   malanta-cloudflare build           the template's deploy command in Workers Builds (deploy, then setup)
 // The API token comes from CLOUDFLARE_API_TOKEN, or a hidden prompt. Delete the token afterwards.
 import { parseArgs } from "node:util";
 import { setup, cloudflareApi } from "../src/setup.js";
 import { deployWorker, wranglerRunner } from "../src/deploy.js";
+import { setupFromBuild, readWorkerName } from "../src/build.js";
 import { VERSION } from "../src/version.js";
 
 const HELP = `malanta-cloudflare ${VERSION}
@@ -20,9 +22,12 @@ Commands:
              policy "Malanta Pre-Attack Intelligence & Prevention (HTTP inline)". Changes nothing without --apply.
   upgrade    Deploy this version over the existing Worker, keeping its settings, secrets, data and schedule.
              Run with the latest version: npx @malanta/cloudflare@latest upgrade
+  build      For Workers Builds (the template's deploy command): wrangler deploy, then setup with the build's
+             API token if it can manage Zero Trust (policy created disabled unless MALANTA_ENABLE_POLICY=true).
+             Never fails the build because of setup.
 
 Options:
-  --account <id>      Cloudflare account ID (default: the token's only account)
+  --account <id>      Cloudflare account ID (default: CLOUDFLARE_ACCOUNT_ID, or the token's only account)
   --worker <name>     the Malanta Worker's name (default: malanta-inline)
   --apply             setup: make the changes
   --enable            setup: create or switch the policy on (default: created disabled)
@@ -41,7 +46,7 @@ const { values, positionals } = parseArgs({
 });
 const command = positionals[0] || "setup";
 if (values.version) { console.log(VERSION); process.exit(0); }
-if (values.help || !["setup", "deploy", "upgrade"].includes(command)) {
+if (values.help || !["setup", "deploy", "upgrade", "build"].includes(command)) {
   console.log(HELP);
   process.exit(values.help ? 0 : 1);
 }
@@ -74,11 +79,18 @@ async function promptHidden(question) {
   });
 }
 
+if (command === "build") {
+  const deployed = wranglerRunner()(["deploy"]);
+  if (deployed.status !== 0) process.exit(deployed.status || 1);
+  await setupFromBuild({ worker: readWorkerName() });
+  process.exit(0);
+}
+
 try {
   const token = process.env.CLOUDFLARE_API_TOKEN || await promptHidden("Cloudflare API token: ");
   if (!token) throw new Error("Set CLOUDFLARE_API_TOKEN (see --help for the permissions it needs).");
   const api = cloudflareApi(token);
-  let account = values.account;
+  let account = values.account || process.env.CLOUDFLARE_ACCOUNT_ID;
   if (!account) {
     const accounts = await api("GET", "/accounts");
     if (accounts.length !== 1) {

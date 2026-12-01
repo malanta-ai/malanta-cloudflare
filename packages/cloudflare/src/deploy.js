@@ -65,12 +65,20 @@ export async function deployWorker({ api, account, name = "malanta-inline", apiK
   return { upgraded: exists, crons };
 }
 
-// Runs this package's wrangler with the token and account in its environment.
-export function wranglerRunner({ token, account }) {
+// The path of this package's wrangler command-line entry.
+export function wranglerBin() {
   const pkg = createRequire(import.meta.url).resolve("wrangler/package.json"); // bin/ isn't in its exports
-  const bin = join(dirname(pkg), "bin", "wrangler.js");
+  return join(dirname(pkg), "bin", "wrangler.js");
+}
+
+// Runs this package's wrangler with the token and account in its environment (the current environment's
+// when not given, as in Workers Builds).
+export function wranglerRunner({ token, account } = {}) {
+  const bin = wranglerBin();
+  const env = { ...process.env };
+  if (token) env.CLOUDFLARE_API_TOKEN = token;
+  if (account) env.CLOUDFLARE_ACCOUNT_ID = account;
   return (args, { input } = {}) => spawnSync(process.execPath, [bin, ...args], {
-    env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account },
-    input, stdio: [input === undefined ? "inherit" : "pipe", "inherit", "inherit"],
+    env, input, stdio: [input === undefined ? "inherit" : "pipe", "inherit", "inherit"],
   });
 }

@@ -1,0 +1,30 @@
+# Publishes @malanta/cloudflare to npm when a tag v<version> is pushed, with npm trusted publishing (OIDC):
+# no npm token is stored anywhere. One-time setup on npmjs.com: package @malanta/cloudflare > Settings >
+# Trusted publishing > GitHub Actions, organization malanta-ai, repository malanta-cloudflare, workflow
+# release.yml. Release: bump with `npm version <patch|minor|major>` in packages/cloudflare, commit, then
+# `git tag v<version> && git push origin v<version>`.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing support
+        run: npm install -g npm@latest
+      - run: npm ci
+      - run: npm test
+      - name: The tag must match the package version
+        run: test "v$(node -p "require('./packages/cloudflare/package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Publish
+        working-directory: packages/cloudflare
+        run: npm publish --access public
