@@ -4,11 +4,11 @@
   "description": "Malanta Pre-Attack Intelligence & Prevention for Cloudflare Gateway (Worker template).",
   "type": "module",
   "scripts": {
-    "deploy": "wrangler deploy",
+    "deploy": "malanta-cloudflare build",
     "setup": "malanta-cloudflare setup"
   },
   "dependencies": {
-    "@malanta/cloudflare": "^0.1.0"
+    "@malanta/cloudflare": "^0.1.1"
   },
   "devDependencies": {
     "wrangler": "^4.169.1"
@@ -20,6 +20,9 @@
       },
       "VERDICTS": {
         "description": "Storage for the Worker's index of Malanta's feed. Keep **Create new**."
+      },
+      "MALANTA_SETUP_TOKEN": {
+        "description": "Optional, to finish setup in this deploy: a Cloudflare API token with **Zero Trust: Edit** and **Workers Scripts: Read**. Add it under Advanced settings as an encrypted variable named `MALANTA_SETUP_TOKEN`; delete it after the first deploy."
       }
     }
   }
