@@ -128,8 +128,11 @@ If the test page doesn't appear, see [Troubleshooting](#troubleshooting).
 
 ## Step 4: Choose the mode
 
-The mode is the Worker's `MODE` variable. Add or change it in the dashboard (Worker > Settings > Variables and
-Secrets); settings you make there survive updates. If it isn't set, the Worker runs in `report-only`.
+The mode is the Worker's `MODE` variable. Add or change it in the dashboard: Worker > Settings > **Variables and
+Secrets** (the runtime section, not the one under **Build**, which only reaches the build), type **Text**, then
+**Deploy**. Settings you make there survive updates, so you can ignore the dashboard's suggestion to copy them
+into your Wrangler configuration (if you do copy them there, the file controls them from then on). If `MODE`
+isn't set, the Worker runs in `report-only`.
 
 | Mode | What users see |
 |---|---|
@@ -163,8 +166,10 @@ Each problem alerts once, again daily while it lasts, and once when it clears. A
 
 If a site your users need is blocked or warned on:
 
-1. Add its domain to **`Malanta allow list`**. An entry covers the domain and all its subdomains and takes
-   effect within about a minute. Allow-listed requests never reach the Worker.
+1. Add its domain to **`Malanta allow list`** (Zero Trust > Reusable components > Lists > `Malanta allow list` >
+   edit, add the entry, then **Save**). An entry covers the domain and all its subdomains, not other domains
+   (`wikipedia.org` doesn't cover `wikimedia.org`), and takes effect within about a minute. Allow-listed
+   requests never reach the Worker.
 2. Report it to Malanta at support@malanta.ai with the site, the reference and the time shown on the block
    page, so Malanta can correct the feed. A corrected indicator reaches your Worker with the next daily update.
 
