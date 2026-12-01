@@ -1,7 +1,9 @@
-# Publishes @malanta/cloudflare to npm when a tag v<version> is pushed, with npm trusted publishing (OIDC):
-# no npm token is stored anywhere. One-time setup on npmjs.com: package @malanta/cloudflare > Settings >
-# Trusted publishing > GitHub Actions, organization malanta-ai, repository malanta-cloudflare, workflow
-# release.yml. Release: bump with `npm version <patch|minor|major>` in packages/cloudflare, commit, then
+# Stages @malanta/cloudflare on npm when a tag v<version> is pushed, with npm trusted publishing (OIDC): no npm
+# token is stored anywhere, and the trusted publisher may only stage. A maintainer then approves the staged
+# version with 2FA (npmjs.com > Staged Packages, or `npm stage approve <id>`), and only then is it published.
+# One-time setup on npmjs.com: package @malanta/cloudflare > Settings > Trusted Publisher > GitHub Actions,
+# organization malanta-ai, repository malanta-cloudflare, workflow release.yml, no allowed actions ticked.
+# Release: `npm version <patch|minor|major>` in packages/cloudflare, commit, then
 # `git tag v<version> && git push origin v<version>`.
 name: release
 on:
@@ -19,12 +21,12 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - name: npm with trusted publishing support
+      - name: npm with trusted publishing and staging support (11.15 or later)
         run: npm install -g npm@latest
       - run: npm ci
       - run: npm test
       - name: The tag must match the package version
         run: test "v$(node -p "require('./packages/cloudflare/package.json').version")" = "$GITHUB_REF_NAME"
-      - name: Publish
+      - name: Stage for approval
         working-directory: packages/cloudflare
-        run: npm publish --access public
+        run: npm stage publish
