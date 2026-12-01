@@ -189,6 +189,10 @@ only the version number from the npm registry). When one does, it alerts once an
 - **Command-line installs:** run `npx @malanta/cloudflare@latest upgrade` with a token as in Step 1,
   option B. It keeps your settings, secrets, data and schedule.
 
+Every push to your repository's `main` branch deploys to the Worker that sees your users' traffic, so protect it
+in GitHub (Settings > Branches): require a pull request before merging, require the **Workers Builds** check to
+pass, and block force pushes. (Branch protection on private repositories needs a paid GitHub plan.)
+
 To roll back, deploy the previous version from the Worker's Deployments page. To turn the version check
 off, set the variable `UPDATE_CHECK` to `off`.
 
