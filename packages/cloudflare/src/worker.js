@@ -5,10 +5,10 @@
 // The feed loads run in the FeedLoad Workflow, started by scheduled() (schedule.js), watched by health.js.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { indexState, loadIndex, refreshIndex, decideIndex } from "./index-store.js";
-import { renderPage, renderStatus } from "./pages.js";
+import { renderPage, renderStatus, renderNotice } from "./pages.js";
 import { onSchedule, readLoadState } from "./schedule.js";
-import { forwarder } from "./forward.js";
-import { runHealth, assessHealth, notify, FAILURE_KEY, FIRST_KEY } from "./health.js";
+import { forwarder, withoutBodyForHead } from "./forward.js";
+import { runHealth, assessHealth, notify, sendTestAlert, slackWebhook, FAILURE_KEY, FIRST_KEY } from "./health.js";
 import { checkForUpdate, compareVersions, LATEST_KEY } from "./update.js";
 import { VERSION } from "./version.js";
 import { logoSvg, fonts } from "./brand-assets.js";
@@ -23,6 +23,7 @@ const CONTINUE_PATH = "/__malanta/continue";
 const TEST_BLOCK_PATH = "/__malanta/test-block";
 const TEST_WARN_PATH = "/__malanta/test-warn";
 const STATUS_PATH = "/__malanta/status";
+const TEST_ALERT_PATH = "/__malanta/test-alert"; // POST, from the status page's button
 const ACK_SECONDS = 3600;
 
 export class GatewayMiddleware extends WorkerEntrypoint {
@@ -37,34 +38,55 @@ export class GatewayMiddleware extends WorkerEntrypoint {
       return next(request);
     }
     const pass = forwarder(next);
+    let res;
     try {
-      if (url.pathname === CONTINUE_PATH) return await this.acknowledge(request, url, host);
-      const mode = this.env.MODE || "report-only";
-      if (url.pathname === TEST_BLOCK_PATH || url.pathname === TEST_WARN_PATH) {
-        const kind = url.pathname === TEST_BLOCK_PATH ? "block" : "warn";
-        log({ event: "self_test", host, kind, user: await safeEmail(context), mode, version: this.version() });
-        const d = pageData(this.env, host, { ref: "TEST" }, { test: { mode }, continueLink: "/" });
-        return htmlResponse(kind === "block" ? 403 : 200, renderPage(kind, d, brandAssets()));
-      }
-      if (url.pathname === STATUS_PATH) {
-        const user = await safeEmail(context);
-        const admins = (this.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-        if (admins.length && !admins.includes((user || "").toLowerCase())) return pass.forward(request);
-        log({ event: "status_view", host, user, version: this.version() });
-        const st = await this.status(mode);
-        if (url.searchParams.get("format") === "json") {
-          return new Response(JSON.stringify(st, null, 2), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-        }
-        return htmlResponse(200, renderStatus(st, brandAssets()));
-      }
-
-      const match = await this.lookupIndex(host, url.pathname, started);
-      if (match === TIMEOUT) return pass.forward(request);
-      return await this.act(request, url, host, match, mode, context, started, (r) => pass.forward(r));
+      res = await this.route(request, context, url, host, started, pass);
     } catch (err) {
       log({ event: "error", stage: "handle", host, forwarded: pass.forwarded, error: String(err && err.stack || err) });
-      return pass.recover(request);
+      res = pass.recover(request);
     }
+    // Gateway requires responses to HEAD requests without a body; responses from the site are left as they are.
+    return pass.forwarded ? res : withoutBodyForHead(request, res);
+  }
+
+  async route(request, context, url, host, started, pass) {
+    if (url.pathname === CONTINUE_PATH) return await this.acknowledge(request, url, host);
+    const mode = this.env.MODE || "report-only";
+    if (url.pathname === TEST_BLOCK_PATH || url.pathname === TEST_WARN_PATH) {
+      const kind = url.pathname === TEST_BLOCK_PATH ? "block" : "warn";
+      log({ event: "self_test", host, kind, user: await safeEmail(context), mode, version: this.version() });
+      const d = pageData(this.env, host, { ref: "TEST" }, { test: { mode }, continueLink: "/" });
+      return htmlResponse(kind === "block" ? 403 : 200, renderPage(kind, d, brandAssets()));
+    }
+    if (url.pathname === STATUS_PATH || url.pathname === TEST_ALERT_PATH) {
+      const user = await safeEmail(context);
+      const admins = (this.env.ADMIN_EMAILS || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+      if (admins.length && !admins.includes((user || "").toLowerCase())) return pass.forward(request);
+      if (url.pathname === TEST_ALERT_PATH) return await this.testAlert(request, host, user);
+      log({ event: "status_view", host, user, version: this.version() });
+      const st = await this.status(mode);
+      if (url.searchParams.get("format") === "json") {
+        return new Response(JSON.stringify(st, null, 2), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      }
+      return htmlResponse(200, renderStatus(st, brandAssets()));
+    }
+
+    const match = await this.lookupIndex(host, url.pathname, started);
+    if (match === TIMEOUT) return pass.forward(request);
+    return await this.act(request, url, host, match, mode, context, started, (r) => pass.forward(r));
+  }
+
+  // The status page's "Send a test alert" button posts here. Only a POST from the same site counts, so another
+  // page can't make a user's browser send alerts; and at most one test alert a minute.
+  async testAlert(request, host, user) {
+    const origin = request.headers.get("origin");
+    if (request.method !== "POST" || (origin && new URL(origin).host.toLowerCase() !== host)) {
+      return htmlResponse(405, renderNotice("Test alert", "Use the button on the status page to send a test alert.", false, brandAssets()));
+    }
+    const r = await sendTestAlert(this.env, new Date(), user);
+    log({ event: "test_alert", host, user, sent: r.sent, error: r.error || null });
+    return htmlResponse(r.sent ? 200 : 502, renderNotice("Test alert",
+      r.sent ? "Sent. Check your Slack channel for the message." : `Not sent: ${r.error}.`, r.sent, brandAssets()));
   }
 
   // The gate: the first request in a Worker copy starts the index load; requests arriving meanwhile wait
@@ -111,7 +133,7 @@ export class GatewayMiddleware extends WorkerEntrypoint {
       load: current ? { id: current.id, mode: current.mode, started: current.started.slice(0, 19).replace("T", " "), status } : null,
       copy: copy ? { version: copy.version, partial: copy.partial } : null,
       problems: assessHealth({ now, manifest, lastFailure, first, staleHours: Number(this.env.STALE_HOURS || 48) }),
-      webhook: Boolean(this.env.ALERT_WEBHOOK_URL),
+      webhook: Boolean(slackWebhook(this.env)),
       checked_at: now.toISOString().slice(0, 19).replace("T", " "),
     };
   }

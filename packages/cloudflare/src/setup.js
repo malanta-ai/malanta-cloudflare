@@ -65,6 +65,9 @@ export async function setup({ api, account, worker = "malanta-inline", apply = f
 
   const rules = await api("GET", `${A}/gateway/rules`);
   const existing = (rules || []).find((r) => r.name === POLICY_NAME);
+  const http = (rules || []).filter((r) => (r.filters || []).includes("http"));
+  const newAt = precedence ?? (http.length ? Math.max(...http.map((r) => r.precedence || 0)) + 1000 : 10000);
+  const ours = existing ? (precedence ?? existing.precedence) : newAt;
   const listId = list?.id || "00000000-0000-0000-0000-000000000000"; // placeholder in a dry run
   const desired = {
     name: POLICY_NAME, description: POLICY_DESCRIPTION, action: "forward", filters: ["http"],
@@ -89,11 +92,17 @@ export async function setup({ api, account, worker = "malanta-inline", apply = f
       }
     }
   } else {
-    const http = (rules || []).filter((r) => (r.filters || []).includes("http"));
-    const at = precedence ?? (http.length ? Math.max(...http.map((r) => r.precedence || 0)) + 1000 : 10000);
-    act(`create "${POLICY_NAME}" (${enable ? "enabled" : "disabled"}, precedence ${at}, after your other HTTP policies)`);
-    if (apply) await api("POST", `${A}/gateway/rules`, { ...desired, enabled: enable, precedence: at });
+    act(`create "${POLICY_NAME}" (${enable ? "enabled" : "disabled"}, precedence ${newAt}, after your other HTTP policies)`);
+    if (apply) await api("POST", `${A}/gateway/rules`, { ...desired, enabled: enable, precedence: newAt });
   }
+  // Gateway runs only the first matching Forward policy, and Do Not Inspect traffic skips Forward altogether.
+  const names = (rs) => rs.map((r) => `"${r.name}"`).join(", ");
+  const earlier = http.filter((r) => r.action === "forward" && r.enabled && r.name !== POLICY_NAME && (r.precedence || 0) < ours);
+  if (earlier.length) {
+    warn(`Gateway runs only the first matching Forward policy: ${names(earlier)} comes first, so the Malanta Worker won't run for the traffic it matches. Narrow it, or move the Malanta policy before it (--precedence).`);
+  }
+  const dni = http.filter((r) => r.action === "off" && r.enabled);
+  if (dni.length) lines.push(`  note  Traffic matching your Do Not Inspect policies (${names(dni)}) bypasses the Malanta Worker.`);
 
   lines.push("Next");
   if (!apply && pending) lines.push("  Run again with --apply to make these changes.");

@@ -152,7 +152,7 @@ Optional settings, in the same place:
 - `SUPPORT_CONTACT`: adds a "Contact your security team" button, either `mailto:security@example.com`
   (the email subject includes the site and reference) or the address of your ticket form (`https://...`).
 - `ADMIN_EMAILS`: limits the status page to these users (comma-separated). Empty: anyone behind your Gateway.
-- `ALERT_WEBHOOK_URL` (secret): a Slack, Microsoft Teams or Google Chat incoming webhook for alerts.
+- `SLACK_WEBHOOK_URL` (secret): a Slack incoming webhook for alerts (see [Alerts and status](#alerts-and-status)).
 
 ## Alerts and status
 
@@ -162,8 +162,34 @@ The Worker checks itself every 15 minutes and alerts when:
 - the index is more than 48 hours old;
 - there is still no complete index a day after deployment.
 
-Each problem alerts once, again daily while it lasts, and once when it clears. Alerts go to
-`ALERT_WEBHOOK_URL` if set, and always to the Worker's logs. The status page shows the same information.
+Each problem alerts once, again daily while it lasts, and once when it clears. You're also told once when a new
+version of the Worker is available. Alerts go to a Slack channel, if you set one up, and always to the Worker's
+logs. The status page shows the same information. Slack is the only supported alert destination.
+
+To send alerts to Slack:
+
+1. In Slack, create an incoming webhook for the channel you want: create a Slack app (api.slack.com/apps) with
+   **Incoming Webhooks** turned on, add a webhook to your workspace for that channel, and copy its URL
+   (`https://hooks.slack.com/services/...`).
+2. In the Worker's settings, under the top-level **Variables and Secrets**, add a **Secret** named
+   `SLACK_WEBHOOK_URL` with that URL, and deploy.
+3. Open `https://example.com/__malanta/status` and click **Send a test alert to Slack**. The message should
+   appear in the channel within seconds; if it doesn't, the page shows Slack's answer.
+
+## What it doesn't cover
+
+Cloudflare's Forward action, which the integration is built on, has limits that also apply to Malanta:
+
+- **HTTPS is checked only when Gateway decrypts it** (TLS decryption on). Plain HTTP is always checked.
+- **Do Not Inspect policies:** traffic they match skips the Worker.
+- **WebSocket connections and proxy `CONNECT` tunnels** go straight to their destination without reaching the
+  Worker, so a `wss://` connection to a flagged domain isn't blocked by this integration.
+- **Only the first matching Forward policy runs.** If you have another Forward policy that matches before the
+  Malanta policy, the Malanta Worker doesn't run for that traffic. The setup tool warns about this.
+- **Traffic that doesn't reach Gateway's HTTP filtering** (devices without WARP, or apps that pin their own
+  certificates and are excluded from inspection) isn't covered.
+
+Blocking at the DNS level covers what Forward can't. Ask Malanta about the DNS option for Cloudflare Gateway.
 
 ## False positives and the allow list
 

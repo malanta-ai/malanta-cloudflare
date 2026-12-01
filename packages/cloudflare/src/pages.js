@@ -96,9 +96,17 @@ export function renderStatus(st, assets) {
   const bad = st.problems.length > 0;
   const body = `<span class="tag">${bad ? "Needs attention" : "Healthy"}</span><h1>Malanta status</h1>
 ${bad ? `<ul class="problems">${st.problems.map((p) => `<li>${escapeHtml(p.message)}</li>`).join("")}</ul>` : "<p>Feed loads are running and the index is current.</p>"}
-<dl>${row("Mode", st.mode)}${indexRows}${load}${copy}${row("Alerts", st.webhook ? "webhook set" : "no webhook set (Worker log only)")}${row("Version", `${st.package_version || "?"}${st.latest_version ? ` (${st.latest_version} available: npx @malanta/cloudflare@latest upgrade)` : ""}`)}${row("Worker deployment", st.worker_version)}${row("Checked", `${st.checked_at} UTC`)}</dl>
-<div class="actions"><a class="link" href="/__malanta/test-block">Block test</a><a class="link" href="/__malanta/test-warn">Warn test</a><a class="link" href="/__malanta/status?format=json">JSON</a></div>`;
+<dl>${row("Mode", st.mode)}${indexRows}${load}${copy}${row("Alerts", st.webhook ? "Slack webhook set" : "no Slack webhook (Worker log only); set the secret SLACK_WEBHOOK_URL")}${row("Version", `${st.package_version || "?"}${st.latest_version ? ` (${st.latest_version} available: npx @malanta/cloudflare@latest upgrade)` : ""}`)}${row("Worker deployment", st.worker_version)}${row("Checked", `${st.checked_at} UTC`)}</dl>
+<div class="actions"><a class="link" href="/__malanta/test-block">Block test</a><a class="link" href="/__malanta/test-warn">Warn test</a><a class="link" href="/__malanta/status?format=json">JSON</a></div>
+${st.webhook ? `<form method="post" action="/__malanta/test-alert"><button class="btn" type="submit">Send a test alert to Slack</button></form>` : ""}`;
   return shell(`status${bad ? " bad" : ""}`, "Malanta status", body, assets);
+}
+
+// A short result page (the test alert).
+export function renderNotice(title, message, ok, assets) {
+  const body = `<span class="tag">${ok ? "Done" : "Not done"}</span><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>
+<div class="actions"><a class="link" href="/__malanta/status">Back to the status page</a></div>`;
+  return shell(`status${ok ? "" : " bad"}`, title, body, assets);
 }
 
 function shell(bodyClass, title, body, assets) {

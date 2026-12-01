@@ -1,5 +1,6 @@
-// Health of the feed loads, checked on the 15-minute cron, with alerts to the customer's webhook
-// (ALERT_WEBHOOK_URL; the JSON carries a "text" field, so Slack, Teams and Google Chat webhooks accept it).
+// Health of the feed loads, checked on the 15-minute cron, with alerts to a Slack channel through a Slack incoming
+// webhook (secret SLACK_WEBHOOK_URL, https://hooks.slack.com/services/...; ALERT_WEBHOOK_URL is read as an older
+// name). Slack is the only supported destination.
 // There is no Malanta backend, so these alerts and the status page are how anyone learns that loads broke.
 // Problems:
 //   load_failed:      a load errored or was terminated, and no complete index has been built since;
@@ -13,6 +14,9 @@ export const ALERT_PREFIX = "v1:alert:";
 export const FAILURE_KEY = "v1:load:last-failure";
 export const FIRST_KEY = "v1:load:first";
 export const FAILED = new Set(["errored", "terminated"]);
+export const TEST_ALERT_KEY = "v1:alert:test-last";
+const SLACK_URL = /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/;
+const ICON = { problem: ":rotating_light:", resolved: ":white_check_mark:", info: ":information_source:", test: ":wave:" };
 const DAY_MS = 24 * 3600_000;
 
 const complete = (m) => m?.source === "malanta-taxii" && !m.partial;
@@ -67,20 +71,43 @@ export async function runHealth(env, now, { manifest, current, status }) {
   return problems;
 }
 
+export function slackWebhook(env) {
+  return env.SLACK_WEBHOOK_URL || env.ALERT_WEBHOOK_URL || null;
+}
+
+// The Slack message: plain text with an icon, which every Slack incoming webhook accepts.
+export function slackMessage(state, p) {
+  const label = { problem: "Problem", resolved: "Resolved", info: "Notice", test: "Test" }[state] || state;
+  return { text: `${ICON[state] || ""} *Malanta for Cloudflare: ${label}.* ${p.message}`.trim() };
+}
+
+// Logs the alert, then posts it to Slack if a webhook is set. Returns { sent, status?, error? } (used by the test alert).
 export async function notify(env, state, p) {
   console.log(JSON.stringify({ worker: "malanta", ts: new Date().toISOString(), event: "alert",
                                state, kind: p.kind, message: p.message }));
-  if (!env.ALERT_WEBHOOK_URL) return;
+  const url = slackWebhook(env);
+  if (!url) return { sent: false, error: "no SLACK_WEBHOOK_URL set" };
+  if (!SLACK_URL.test(url)) {
+    const error = "SLACK_WEBHOOK_URL is not a Slack incoming webhook (https://hooks.slack.com/services/...)";
+    console.log(JSON.stringify({ worker: "malanta", ts: new Date().toISOString(), event: "error", stage: "alert_webhook", error }));
+    return { sent: false, error };
+  }
   try {
-    const res = await fetch(env.ALERT_WEBHOOK_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: `Malanta for Cloudflare, ${state}: ${p.message}`,
-                             source: "malanta-cloudflare", state, kind: p.kind, message: p.message }),
-    });
-    if (!res.ok) throw new Error(`webhook HTTP ${res.status}`);
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+                                   body: JSON.stringify(slackMessage(state, p)) });
+    if (!res.ok) throw new Error(`Slack answered HTTP ${res.status}: ${(await res.text()).slice(0, 100)}`);
+    return { sent: true, status: res.status };
   } catch (err) {
     console.log(JSON.stringify({ worker: "malanta", ts: new Date().toISOString(), event: "error",
                                  stage: "alert_webhook", error: String(err) }));
+    return { sent: false, error: String(err.message || err) };
   }
+}
+
+// A test alert from the status page, at most once a minute.
+export async function sendTestAlert(env, now, user) {
+  const last = await env.VERDICTS.get(TEST_ALERT_KEY);
+  if (last && now - Date.parse(last) < 60_000) return { sent: false, error: "a test alert was sent less than a minute ago" };
+  await env.VERDICTS.put(TEST_ALERT_KEY, now.toISOString());
+  return notify(env, "test", { kind: "test", message: `Test alert${user ? ` from ${user}` : ""}: Malanta's alerts reach this channel.` });
 }

@@ -23,9 +23,12 @@ Features:
 - **Feed updates:** daily, plus a weekly full reload; protection starts about 20 minutes after deployment and
   grows as the first load reads the feed; loads ride out feed outages and resume where they stopped.
 - **Self-test and status pages** at `/__malanta/test-block` and `/__malanta/status` on any site behind your
-  Gateway, and **alerts** to a Slack, Teams or Google Chat webhook if feed loads fail or the index goes stale.
+  Gateway, and **alerts** to a Slack channel if feed loads fail or the index goes stale, with a test button.
 - **Updates:** the Worker alerts when a new version is out; Deploy-button installs get a Dependabot pull
   request, command-line installs run `npx @malanta/cloudflare@latest upgrade`.
+
+Built on Cloudflare's Gateway Forward action, so it shares its limits: HTTPS needs TLS decryption, and WebSocket
+connections bypass it. See [What it doesn't cover](docs/SETUP.md#what-it-doesnt-cover).
 
 ## Requirements
 

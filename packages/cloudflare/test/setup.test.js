@@ -58,3 +58,13 @@ test("TLS decryption off or no Worker stops before any change", async () => {
   }
   assert.equal(policyTraffic("a-b"), 'http.request.host matches ".*" and not any(http.request.domains[*] in $ab)');
 });
+
+test("setup warns about an earlier Forward policy and notes Do Not Inspect policies", async () => {
+  const { api } = fakeApi({ rules: [
+    { name: "Do Not Inspect", filters: ["http"], action: "off", enabled: true, precedence: 0 },
+    { name: "Vendor X forward", filters: ["http"], action: "forward", enabled: true, precedence: 100 },
+  ] });
+  const r = await setup({ api, account: "acc" });
+  assert.ok(r.lines.some((l) => l.includes("warn") && l.includes('"Vendor X forward" comes first')));
+  assert.ok(r.lines.some((l) => l.includes('Do Not Inspect policies ("Do Not Inspect")')));
+});

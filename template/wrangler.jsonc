@@ -25,6 +25,6 @@
   //   ADMIN_EMAILS     limit /__malanta/status to these users (comma-separated); empty = anyone behind your Gateway
   //   STALE_HOURS      alert when the index is older than this (default 48); UPDATE_CHECK=off stops the version check
   "keep_vars": true
-  // Secrets (Settings > Variables and Secrets): MALANTA_API_KEY (required); ALERT_WEBHOOK_URL (optional:
-  // a Slack, Teams or Google Chat webhook for alerts about failed loads or a stale index).
+  // Secrets (Settings > Variables and Secrets): MALANTA_API_KEY (required); SLACK_WEBHOOK_URL (optional: a Slack
+  // incoming webhook for alerts about failed loads or a stale index; the status page has a test button).
 }
