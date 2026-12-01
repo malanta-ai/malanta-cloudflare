@@ -13,7 +13,14 @@ test("workerNameFrom reads wrangler.jsonc with comments, URLs in strings and tra
   assert.equal(workerNameFrom("not json"), "malanta-inline");
 });
 
-test("setupFromBuild: a Workers-only build token skips setup without failing", async () => {
+test("setupFromBuild: no MALANTA_SETUP_TOKEN means no setup and no API calls", async () => {
+  const lines = [];
+  const r = await setupFromBuild({ env: { CLOUDFLARE_API_TOKEN: "build-tok", CLOUDFLARE_ACCOUNT_ID: "acc" }, worker: "w", log: (l) => lines.push(l) });
+  assert.equal(r.skipped, "no token");
+  assert.ok(lines[0].includes("Nothing to do if the allow list and the policy exist"));
+});
+
+test("setupFromBuild: a token without Zero Trust rights skips setup without failing", async () => {
   const lines = [];
   const api = async (_m, path) => {
     if (path.endsWith("/gateway/configuration")) throw new Error("HTTP 403 Authentication error");
@@ -21,7 +28,7 @@ test("setupFromBuild: a Workers-only build token skips setup without failing", a
   };
   const r = await setupFromBuild({ env: { CLOUDFLARE_ACCOUNT_ID: "acc" }, api, worker: "malanta-inline", log: (l) => lines.push(l) });
   assert.equal(r.skipped, "no Zero Trust permission");
-  assert.ok(lines.some((l) => l.includes("setup skipped")) && lines.some((l) => l.includes("Settings > Build")));
+  assert.ok(lines.some((l) => l.includes("needs Zero Trust: Edit")) && lines.some((l) => l.includes("Settings > Build")));
 });
 
 test("setupFromBuild: with Zero Trust rights it creates the list and a disabled policy; MALANTA_ENABLE_POLICY enables it", async () => {
@@ -50,4 +57,16 @@ test("setupFromBuild: an API failure is reported, not thrown", async () => {
   }, worker: "w", log: (l) => lines.push(l) });
   assert.match(r.error, /boom/);
   assert.ok(lines.some((l) => l.includes("setup did not finish")));
+});
+
+test("setupFromBuild prefers MALANTA_SETUP_TOKEN over the build's own token", async () => {
+  const lines = [];
+  // No api injected: the token choice decides; neither is real, so stop at the first call.
+  const realFetch = globalThis.fetch; const seen = [];
+  globalThis.fetch = async (url, init) => { seen.push(init.headers.authorization); return { ok: false, status: 403, statusText: "Forbidden", json: async () => ({ success: false, errors: [] }) }; };
+  try {
+    await setupFromBuild({ env: { MALANTA_SETUP_TOKEN: "setup-tok", CLOUDFLARE_API_TOKEN: "build-tok", CLOUDFLARE_ACCOUNT_ID: "acc" }, worker: "w", log: (l) => lines.push(l) });
+  } finally { globalThis.fetch = realFetch; }
+  assert.equal(seen[0], "Bearer setup-tok");
+  assert.ok(lines.some((l) => l.includes("MALANTA_SETUP_TOKEN can't manage Zero Trust")));
 });

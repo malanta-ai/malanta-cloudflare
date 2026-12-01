@@ -1,9 +1,11 @@
 // `malanta-cloudflare build`: the template's deploy command, run by Workers Builds on every push to the
 // production branch. It deploys the Worker with wrangler, then runs setup in build mode:
-//   - with the build's API token (CLOUDFLARE_API_TOKEN, set by Workers Builds), so a customer who picks a token
-//     with Zero Trust: Edit at deploy time gets the allow list and the Forward policy created in the same step;
+//   - with MALANTA_SETUP_TOKEN, an encrypted build variable the customer adds on the Deploy page (a token of
+//     their own with Zero Trust: Edit and Workers Scripts: Read), so the allow list and the Forward policy are
+//     created in the same step. Workers Builds only offers its own tokens for the build itself, and those can't
+//     manage Zero Trust. Without MALANTA_SETUP_TOKEN (the normal case once setup is done), setup isn't run;
 //   - creating only what is missing, and the policy disabled unless MALANTA_ENABLE_POLICY=true (a build variable);
-//   - never failing the build: with the default Workers-only token it says how to finish setup and moves on.
+//   - never failing the build: a token that can't manage Zero Trust gets a note on how to fix it.
 // Keeping this in the package (not the template's scripts) lets updates change it through Dependabot.
 import { readFileSync, existsSync } from "node:fs";
 import { setup, cloudflareApi } from "./setup.js";
@@ -39,9 +41,11 @@ export function readWorkerName(dir = process.cwd()) {
 // Setup as the build runs it. Returns the lines to print; never throws.
 export async function setupFromBuild({ env = process.env, api = null, worker, log = console.log }) {
   const say = (m) => log(`[malanta] ${m}`);
-  const token = env.CLOUDFLARE_API_TOKEN;
-  if (!token && !api) { say("setup skipped: no CLOUDFLARE_API_TOKEN in this build."); return { skipped: "no token" }; }
-  api = api || cloudflareApi(token);
+  if (!env.MALANTA_SETUP_TOKEN && !api) {
+    say("Zero Trust setup not run (no MALANTA_SETUP_TOKEN build variable). Nothing to do if the allow list and the policy exist.");
+    return { skipped: "no token" };
+  }
+  api = api || cloudflareApi(env.MALANTA_SETUP_TOKEN);
   try {
     let account = env.CLOUDFLARE_ACCOUNT_ID;
     if (!account) {
@@ -53,14 +57,14 @@ export async function setupFromBuild({ env = process.env, api = null, worker, lo
     try {
       await api("GET", `/accounts/${account}/gateway/configuration`);
     } catch {
-      say("setup skipped: this build's API token can't manage Zero Trust (the default build token can't).");
-      say("To finish setup: run `npx @malanta/cloudflare setup --apply` with a Zero Trust token, follow the guide's");
-      say("dashboard steps, or select a build API token that also has Zero Trust: Edit (Settings > Build) and redeploy.");
+      say("setup skipped: MALANTA_SETUP_TOKEN can't manage Zero Trust; it needs Zero Trust: Edit and Workers Scripts: Read.");
+      say("Fix the token (Settings > Build > Variables and secrets) and redeploy, run `npx @malanta/cloudflare setup --apply`,");
+      say("or follow the guide's dashboard steps.");
       return { skipped: "no Zero Trust permission" };
     }
     const r = await setup({ api, account, worker, apply: true, enable: env.MALANTA_ENABLE_POLICY === "true" });
     for (const line of r.lines) say(line.trim());
-    if (r.ok) say("If you selected a build token with Zero Trust rights only for this setup, you can switch the build back to the default token now (Settings > Build).");
+    if (r.ok) say("Setup is done: delete the MALANTA_SETUP_TOKEN build variable and that token now. Later builds skip setup without it.");
     return { ok: r.ok };
   } catch (err) {
     say(`setup did not finish: ${err.message}. The Worker is deployed; run \`npx @malanta/cloudflare setup\` to finish.`);

@@ -22,9 +22,9 @@ Commands:
              policy "Malanta Pre-Attack Intelligence & Prevention (HTTP inline)". Changes nothing without --apply.
   upgrade    Deploy this version over the existing Worker, keeping its settings, secrets, data and schedule.
              Run with the latest version: npx @malanta/cloudflare@latest upgrade
-  build      For Workers Builds (the template's deploy command): wrangler deploy, then setup with the build's
-             API token if it can manage Zero Trust (policy created disabled unless MALANTA_ENABLE_POLICY=true).
-             Never fails the build because of setup.
+  build      For Workers Builds (the template's deploy command): wrangler deploy, then setup with the build
+             variable MALANTA_SETUP_TOKEN (Zero Trust: Edit, Workers Scripts: Read) if set; the policy is created
+             disabled unless MALANTA_ENABLE_POLICY=true. Never fails the build because of setup.
 
 Options:
   --account <id>      Cloudflare account ID (default: CLOUDFLARE_ACCOUNT_ID, or the token's only account)
