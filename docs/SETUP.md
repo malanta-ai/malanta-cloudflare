@@ -179,9 +179,11 @@ Once a day the Worker checks whether a newer version of the `@malanta/cloudflare
 only the version number from the npm registry). When one does, it alerts once and the status page shows it.
 
 - **Deploy button installs:** your copy of the template pins the package to an exact version and includes a
-  Dependabot configuration, so each release becomes a pull request in your repository (within a week, or at once
-  with Insights > Dependency graph > Dependabot > Check for updates). Merging it deploys the update through
-  Workers Builds; nothing changes until you merge.
+  Dependabot configuration, so each release becomes a pull request in your repository. Dependabot offers a
+  release 2 days after it is published (a safety window: a bad release that is pulled never reaches you), then
+  within its weekly check, or at once with Insights > Dependency graph > Dependabot > Check for updates. Merging
+  it deploys the update through Workers Builds; nothing changes until you merge. For an urgent fix, Malanta will
+  tell you; set the new version in `package.json` yourself.
 - **Command-line installs:** run `npx @malanta/cloudflare@latest upgrade` with a token as in Step 1,
   option B. It keeps your settings, secrets, data and schedule.
 
