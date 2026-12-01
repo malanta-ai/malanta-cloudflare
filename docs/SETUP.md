@@ -75,6 +75,10 @@ reload on Sundays.
 
 The Worker starts in **report-only** mode: it logs what it would block and blocks nothing.
 
+The Worker has no public web address: `workers.dev`, preview URLs and routes are off, and Gateway calls it
+internally through the Forward policy. So the dashboard's "This Worker is not protected by Access" notice doesn't
+apply, and there's nothing to protect with Access.
+
 ## Step 2: Create the policy and the allow list
 
 Skip this step if you added `MALANTA_SETUP_TOKEN` in Step 1 and the build log shows both objects created.
