@@ -213,7 +213,14 @@ Worker is built never to do. Disable the policy to restore traffic, and contact 
 
 ## Uninstall
 
-1. Delete the policy `Malanta Pre-Attack Intelligence & Prevention (HTTP inline)` and the list
-   `Malanta allow list`.
-2. Delete the Worker `malanta-inline`, its KV namespace and the Workflow `malanta-feed-load`.
-3. Optionally, delete your copy of the template repository in GitHub.
+Do it in this order: Gateway blocks requests if a Forward policy still points at a Worker that no longer exists.
+
+1. In Gateway's HTTP policies, turn off **`Malanta Pre-Attack Intelligence & Prevention (HTTP inline)`**, then
+   delete it. Wait a minute for the change to take effect.
+2. Delete the list **`Malanta allow list`** (Zero Trust > Reusable components > Lists).
+3. Delete the Worker **`malanta-inline`**, its KV namespace, and the Workflow **`malanta-feed-load`**.
+4. If you used the Deploy button:
+   - delete the API token Workers Builds created for it, **`malanta-inline build token`** (My Profile > API Tokens);
+   - optionally, delete your copy of the template repository, and remove Cloudflare's GitHub app from it
+     (GitHub > Settings > Applications).
+5. Delete any API token you created for setup, if you haven't already.
