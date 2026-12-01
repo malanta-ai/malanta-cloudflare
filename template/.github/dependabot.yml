@@ -6,5 +6,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # The package is pinned to an exact version, so each release becomes a pull request (merging it deploys).
+    versioning-strategy: increase
     allow:
       - dependency-name: "@malanta/cloudflare"

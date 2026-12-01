@@ -178,8 +178,10 @@ If a site your users need is blocked or warned on:
 Once a day the Worker checks whether a newer version of the `@malanta/cloudflare` package exists (it fetches
 only the version number from the npm registry). When one does, it alerts once and the status page shows it.
 
-- **Deploy button installs:** your copy of the template includes a Dependabot configuration, so a pull
-  request appears in your repository. Merging it deploys the update through Workers Builds.
+- **Deploy button installs:** your copy of the template pins the package to an exact version and includes a
+  Dependabot configuration, so each release becomes a pull request in your repository (within a week, or at once
+  with Insights > Dependency graph > Dependabot > Check for updates). Merging it deploys the update through
+  Workers Builds; nothing changes until you merge.
 - **Command-line installs:** run `npx @malanta/cloudflare@latest upgrade` with a token as in Step 1,
   option B. It keeps your settings, secrets, data and schedule.
 

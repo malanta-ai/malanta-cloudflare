@@ -13,5 +13,10 @@ Malanta Pre-Attack Intelligence & Prevention for Cloudflare Gateway.
 Customers deploy the [template](../../template) and follow the [setup guide](../../docs/SETUP.md).
 
 Development: `npm test`. After changing anything in `brand/`, run `npm run build:assets`.
-Release: `npm version <patch|minor|major>` (it also updates `src/version.js`), then publish.
+Release:
+1. In `packages/cloudflare`: `npm version <patch|minor|major>` (it also updates `src/version.js`); commit; push a
+   tag `v<version>`. The release workflow stages it on npm; a maintainer approves it with 2FA.
+2. After approval, pin the template to it: set `"@malanta/cloudflare": "<version>"` in `template/package.json`,
+   regenerate `template/package-lock.json` outside the workspace (`npm install --package-lock-only` in a copy of
+   `template/`), and commit. New deploys then start on that version.
 The Funnel fonts in `brand/fonts` are under the SIL Open Font License (`brand/fonts/OFL.txt`).
