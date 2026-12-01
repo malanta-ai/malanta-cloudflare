@@ -64,3 +64,47 @@ test("a feed that keeps changing gives up after MAX_RESTARTS", async () => {
   assert.equal(env.m.has(MANIFEST_KEY), false);
   assert.ok(MAX_RESTARTS === 3);
 });
+
+// A feed of `n` pages (2 objects each) that fails with `status` once `failAt` pages were served.
+function failingIo(feed, failAt, status) {
+  return { ...feed.io, fetchPage: async (k, o) => {
+    if (feed.pagesServed + 1 >= failAt) throw Object.assign(new Error(`TAXII HTTP ${status}`), { status });
+    return feed.io.fetchPage(k, o);
+  } };
+}
+
+test("a full load that fails on a TAXII outage resumes from its last published position", async () => {
+  const objects = build(domains(400), "a");                  // 200 pages
+  const env = fakeEnv();
+  const feed1 = fakeFeed(objects);
+  await assert.rejects(runLoad(fakeStep([]), env, { mode: "full" }, failingIo(feed1, 131, 504)), /504/);
+  const partial = JSON.parse(env.m.get(MANIFEST_KEY));
+  assert.equal(partial.partial, true); assert.equal(partial.block_count, 120); // published at 60 pages
+  assert.equal(JSON.parse(env.m.get("v1:load:resume")).read, 60);
+
+  const feed2 = fakeFeed(objects);
+  const m = await runLoad(fakeStep([]), env, { mode: "full" }, feed2.io);
+  assert.equal(feed2.pagesServed, 140);                       // only pages 61-200 read again
+  assert.equal(m.partial, false); assert.equal(m.block_count, 400); assert.equal(m.resumed, true);
+  assert.equal(env.m.has("v1:load:resume"), false);
+  assert.equal(env.m.has("v1:load:resume-base:block"), false);
+  assert.ok(env.m.has("v1:idx:watermark"));
+});
+
+test("a load doesn't resume once the feed was rebuilt", async () => {
+  const env = fakeEnv();
+  await assert.rejects(runLoad(fakeStep([]), env, { mode: "full" }, failingIo(fakeFeed(build(domains(400), "a")), 131, 504)));
+  const feed2 = fakeFeed(build([...domains(400)].reverse(), "b")); // new build: different marker
+  const m = await runLoad(fakeStep([]), env, { mode: "full" }, feed2.io);
+  assert.equal(feed2.pagesServed, 200);                       // read from the start
+  assert.equal(m.block_count, 400); assert.equal(m.resumed, undefined);
+  assert.equal(env.m.has("v1:load:resume"), false);
+});
+
+test("a rejected API key stops the load at once, as a permanent error", async () => {
+  class Permanent extends Error {}
+  const feed = fakeFeed(build(domains(40), "a"));
+  const io = { ...failingIo(feed, 1, 401), permanent: (msg) => new Permanent(msg) };
+  await assert.rejects(runLoad(fakeStep([]), fakeEnv(), { mode: "full" }, io),
+                       (err) => err instanceof Permanent && /HTTP 401; not retrying/.test(err.message));
+});

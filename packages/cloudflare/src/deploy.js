@@ -47,6 +47,7 @@ export async function deployWorker({ api, account, name = "malanta-inline", apiK
     if (kept.length) crons = kept;
   }
   log(exists ? `Upgrading "${name}" (keeping its settings, secrets, data and schedule)` : `Deploying "${name}" (first deploy, report-only mode)`);
+  if (exists) log("wrangler may warn that the dashboard's settings or the KV namespace differ from its configuration: they are kept.");
 
   const dir = mkdtempSync(join(tmpdir(), "malanta-deploy-"));
   try {
@@ -72,13 +73,15 @@ export function wranglerBin() {
 }
 
 // Runs this package's wrangler with the token and account in its environment (the current environment's
-// when not given, as in Workers Builds).
+// when not given, as in Workers Builds). Without a terminal on stdin, so wrangler never stops to ask: on an
+// upgrade it would otherwise ask to confirm overriding dashboard settings that keep_vars in fact keeps.
+// Wrangler's usage telemetry is off unless the customer turned it on themselves (WRANGLER_SEND_METRICS).
 export function wranglerRunner({ token, account } = {}) {
   const bin = wranglerBin();
-  const env = { ...process.env };
+  const env = { ...process.env, WRANGLER_SEND_METRICS: process.env.WRANGLER_SEND_METRICS ?? "false" };
   if (token) env.CLOUDFLARE_API_TOKEN = token;
   if (account) env.CLOUDFLARE_ACCOUNT_ID = account;
   return (args, { input } = {}) => spawnSync(process.execPath, [bin, ...args], {
-    env, input, stdio: [input === undefined ? "inherit" : "pipe", "inherit", "inherit"],
+    env, input, stdio: [input === undefined ? "ignore" : "pipe", "inherit", "inherit"],
   });
 }

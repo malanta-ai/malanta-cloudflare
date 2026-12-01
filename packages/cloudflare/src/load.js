@@ -9,6 +9,12 @@
 // a marker of the feed's build (fetchMarker) when it starts and checks it before every step and once at
 // the end; if it changed, the pages read so far are dropped and the read starts over (at most
 // MAX_RESTARTS times). Nothing depends on when the rebuild happens.
+// TAXII errors: each step retries for about an hour (RETRY), so an outage of tens of minutes doesn't fail
+// the load; answers that won't change (a rejected API key) stop it at once (io.permanent).
+// Resume: every partial publish records where the read stands (RESUME_KEY). If a full load fails anyway, the
+// next one continues from that position, on top of the published partial index, as long as the feed's build
+// marker is unchanged. (A weekly reload doesn't publish partial indexes while a complete one exists, so a
+// failed reload starts over; the complete index keeps enforcing meanwhile.)
 // A partial index never replaces a complete Malanta index or a bigger partial one, so a weekly reload
 // leaves the old index enforcing until the new one is complete.
 // Each published version gets its own keys and the manifest switches last (see index-store.js).
@@ -20,14 +26,31 @@ export const PAGES_PER_STEP = 6;    // ~5 s per page today, so ~30 s of wall tim
 export const FIRST_PUBLISH = 60;    // first partial index after ~5 minutes
 export const PUBLISH_EVERY = 300;   // then about every 25 minutes
 export const MAX_RESTARTS = 3;
-const RETRY = { retries: { limit: 5, delay: "30 seconds", backoff: "exponential" }, timeout: "10 minutes" };
+export const RESUME_KEY = "v1:load:resume";
+const BASE_KEYS = { block: "v1:load:resume-base:block", warn: "v1:load:resume-base:warn" };
+// 10 retries 1, 2, ..., 10 minutes apart: about 55 minutes before a step gives up.
+const RETRY = { retries: { limit: 10, delay: "1 minute", backoff: "linear" }, timeout: "10 minutes" };
 const PUBLISH_RETRY = { retries: { limit: 3, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" };
+const PERMANENT = new Set([400, 401, 403, 404]);
 
-// step: the Workflow step API (step.do). io: TAXII access, replaceable in tests.
-export async function runLoad(step, env, payload, io = { fetchPage, fetchMarker }) {
+// step: the Workflow step API (step.do). io: TAXII access and the not-retried error, replaceable in tests.
+export async function runLoad(step, env, payload, io = {}) {
+  io = { fetchPage, fetchMarker, permanent: (m) => new Error(m), ...io };
   const mode = payload?.mode || "delta";
   const maxPages = Number(payload?.maxPages) || 0;
   const key = env.MALANTA_API_KEY;
+  // A TAXII call; an answer that retrying won't change becomes a permanent error.
+  const taxii = async (call) => {
+    try {
+      return await call();
+    } catch (err) {
+      if (PERMANENT.has(err.status)) {
+        throw io.permanent(`Malanta's TAXII server answered HTTP ${err.status}; not retrying (check MALANTA_API_KEY)`);
+      }
+      throw err;
+    }
+  };
+
   const started = await step.do("start", async () => new Date().toISOString());
   const nowIso = started.slice(0, 19);
   let addedAfter = null;
@@ -40,27 +63,33 @@ export async function runLoad(step, env, payload, io = { fetchPage, fetchMarker 
     });
   }
 
-  let marker = await step.do("marker", RETRY, () => io.fetchMarker(key));
+  let marker = await step.do("marker", RETRY, () => taxii(() => io.fetchMarker(key)));
+  let resumed = null;
+  if (mode === "full" && !maxPages) resumed = await step.do("resume", PUBLISH_RETRY, () => takeResume(env, marker));
+
   let restarts = 0, i = 0, published = 0;
-  let chunks, next, more, read, publishAt;
-  const reset = () => { chunks = []; next = null; more = true; read = 0; publishAt = FIRST_PUBLISH; };
+  let chunks, next, more, read, publishAt, base;
+  const reset = (from = null) => {
+    chunks = []; next = from?.next ?? null; more = true; read = from?.read ?? 0; base = Boolean(from);
+    publishAt = from ? read + PUBLISH_EVERY : FIRST_PUBLISH;
+  };
   const restart = (m) => {
     if (++restarts > MAX_RESTARTS) throw new Error(`the feed changed during ${restarts} reads in a row; giving up`);
     marker = m;
-    reset();
+    reset(); // a rebuilt feed is read from the start, without the resumed base
   };
-  reset();
+  reset(resumed);
 
   for (;;) {
     if (more && !(maxPages && read >= maxPages)) {
       // Each step returns its entries as compact base64 fingerprint lists, or { rebuilt } with the new marker.
       const r = await step.do(`pages-${i++}`, RETRY, async () => {
-        const now = await io.fetchMarker(key);
+        const now = await taxii(() => io.fetchMarker(key));
         if (now !== marker) return { rebuilt: true, marker: now };
         const acc = { block: [], warn: [], withdrawn: [] };
         let cursor = next, again = true, pages = 0;
         while (again && pages < PAGES_PER_STEP) {
-          const page = await io.fetchPage(key, { next: cursor, addedAfter });
+          const page = await taxii(() => io.fetchPage(key, { next: cursor, addedAfter }));
           const e = await pageEntries(page.objects, nowIso);
           acc.block.push(...e.block); acc.warn.push(...e.warn); acc.withdrawn.push(...e.withdrawn);
           cursor = page.next; again = page.more; pages++;
@@ -75,27 +104,45 @@ export async function runLoad(step, env, payload, io = { fetchPage, fetchMarker 
       next = r.next; more = r.more; read += r.pages;
       if (mode === "full" && !maxPages && more && read >= publishAt) {
         await step.do(`publish-${published++}`, PUBLISH_RETRY,
-                      () => publish(env, chunks, { mode, started, read, restarts, final: false }));
+                      () => publish(env, chunks, { mode, started, read, restarts, base, marker, next, final: false }));
         publishAt = read + PUBLISH_EVERY;
       }
       continue;
     }
     // The read is done; check that the feed was not rebuilt during its last pages.
-    const end = await step.do(`marker-end-${i++}`, RETRY, () => io.fetchMarker(key));
+    const end = await step.do(`marker-end-${i++}`, RETRY, () => taxii(() => io.fetchMarker(key)));
     if (end !== marker) { restart(end); continue; }
     break;
   }
 
   return await step.do("write-index", PUBLISH_RETRY,
-                       () => publish(env, chunks, { mode, started, read, restarts, final: true, dryRun: Boolean(maxPages) }));
+                       () => publish(env, chunks, { mode, started, read, restarts, base, marker, next,
+                                                    final: true, dryRun: Boolean(maxPages) }));
 }
 
-async function publish(env, chunks, { mode, started, read, restarts, final, dryRun = false }) {
+// The position a failed full load reached, if the feed is still the same build. Its published partial index
+// is copied to keys that version rotation never deletes, to serve as the base of the resumed read.
+async function takeResume(env, marker) {
+  const kv = env.VERDICTS;
+  const r = await kv.get(RESUME_KEY, { type: "json" });
+  if (!r || r.marker !== marker) return null;
+  const [block, warn] = await Promise.all([
+    kv.get(r.block_key, { type: "arrayBuffer" }), kv.get(r.warn_key, { type: "arrayBuffer" })]);
+  if (!block || !warn) return null;
+  await kv.put(BASE_KEYS.block, block);
+  await kv.put(BASE_KEYS.warn, warn);
+  return { next: r.next, read: r.read, from: r.run };
+}
+
+async function publish(env, chunks, { mode, started, read, restarts, base, marker, next, final, dryRun = false }) {
   const kv = env.VERDICTS;
   const cur = await kv.get(MANIFEST_KEY, { type: "json" });
-  const cat = (key) => concatSortedUnique(chunks.map((c) => fromBase64(c[key])));
-  let block = cat("block"), warn = cat("warn");
-  const withdrawn = cat("withdrawn");
+  const baseList = async (tier) =>
+    base ? [new BigUint64Array((await kv.get(BASE_KEYS[tier], { type: "arrayBuffer" })) || new ArrayBuffer(0))] : [];
+  const cat = async (key, tier) =>
+    concatSortedUnique([...(tier ? await baseList(tier) : []), ...chunks.map((c) => fromBase64(c[key]))]);
+  let block = await cat("block", "block"), warn = await cat("warn", "warn");
+  const withdrawn = await cat("withdrawn");
   const none = new BigUint64Array(0);
   if (mode === "delta" && !dryRun) {
     const k = indexKeys(cur);
@@ -107,21 +154,26 @@ async function publish(env, chunks, { mode, started, read, restarts, final, dryR
   } else {
     warn = mergeSorted(warn, none, block); // a name in both tiers stays block
   }
-  const base = { format: "v1-fp64-le-sorted", source: "malanta-taxii", mode, pages: read, restarts, partial: !final,
-                 block_count: block.length, warn_count: warn.length };
-  if (dryRun) return { ...base, dry_run: true, withdrawn_count: withdrawn.length };
+  const meta = { format: "v1-fp64-le-sorted", source: "malanta-taxii", mode, pages: read, restarts, partial: !final,
+                 resumed: base || undefined, block_count: block.length, warn_count: warn.length };
+  if (dryRun) return { ...meta, dry_run: true, withdrawn_count: withdrawn.length };
   if (!final && !partialMayReplace(cur, block.length + warn.length)) {
-    return { ...base, skipped: "the current index is complete or bigger" };
+    return { ...meta, skipped: "the current index is complete or bigger" };
   }
 
   const version = Date.now();
   const keys = { block_key: `v1:idx:block:${version}`, warn_key: `v1:idx:warn:${version}`, urls_key: null };
   await kv.put(keys.block_key, block.buffer);
   await kv.put(keys.warn_key, warn.buffer);
-  const manifest = { ...base, version, built_at: new Date().toISOString(), ...keys,
+  const manifest = { ...meta, version, built_at: new Date().toISOString(), ...keys,
                      previous: cur?.block_key ? { block_key: cur.block_key, warn_key: cur.warn_key } : null };
   await kv.put(MANIFEST_KEY, JSON.stringify(manifest));
-  if (final) await kv.put("v1:idx:watermark", started);
+  if (final) {
+    await kv.put("v1:idx:watermark", started);
+    await Promise.all([kv.delete(RESUME_KEY), kv.delete(BASE_KEYS.block), kv.delete(BASE_KEYS.warn)]);
+  } else {
+    await kv.put(RESUME_KEY, JSON.stringify({ marker, next, read, run: started, version, ...keys }));
+  }
   // Keep the version just replaced for Worker copies and locations still seeing the old manifest;
   // delete the one before it.
   if (cur?.previous) await Promise.all([kv.delete(cur.previous.block_key), kv.delete(cur.previous.warn_key)]);

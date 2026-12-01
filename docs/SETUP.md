@@ -64,8 +64,9 @@ Step 2 afterwards.)
    npx @malanta/cloudflare deploy
    ```
 
-   It asks for the token and your Malanta API key without showing them (or reads `CLOUDFLARE_API_TOKEN`
-   and `MALANTA_API_KEY`). If the token reaches more than one account, add `--account <account ID>`.
+   The first time, npx asks "Ok to proceed?" to download the tool: answer `y` (or run `npx --yes …`). It then
+   asks for the token and your Malanta API key without showing them (or reads `CLOUDFLARE_API_TOKEN` and
+   `MALANTA_API_KEY`). If the token reaches more than one account, add `--account <account ID>`.
 
 Cloudflare creates the Worker, its storage (a KV namespace) and its feed-load Workflow. Within 15 minutes
 the first feed load starts. Five minutes later the first part of the feed is indexed, and coverage grows
@@ -180,7 +181,10 @@ If a site your users need is blocked or warned on:
 Once a day the Worker checks whether a newer version of the `@malanta/cloudflare` package exists (it fetches
 only the version number from the npm registry). When one does, it alerts once and the status page shows it.
 
-- **Deploy button installs:** your copy of the template pins the package to an exact version and includes a
+- **Deploy button installs:** Workers Builds deploys with an API token the Deploy page created for it,
+  `malanta-inline build token` (Workers permissions only; it can't change Gateway). If update builds ever fail
+  with an authentication error, regenerate it in Worker > Settings > Build. Your copy of the template pins the
+  package to an exact version and includes a
   Dependabot configuration, so each release becomes a pull request in your repository. Dependabot offers a
   release 2 days after it is published (a safety window: a bad release that is pulled never reaches you), then
   within its weekly check, or at once with Insights > Dependency graph > Dependabot > Check for updates. Merging
