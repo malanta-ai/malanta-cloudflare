@@ -12,5 +12,15 @@
   },
   "devDependencies": {
     "wrangler": "^4.169.1"
+  },
+  "cloudflare": {
+    "bindings": {
+      "MALANTA_API_KEY": {
+        "description": "Your Malanta API key. The Worker uses it only to read Malanta's feed of pre-attack indicators. Ask your Malanta contact if you don't have one."
+      },
+      "VERDICTS": {
+        "description": "Storage for the Worker's index of Malanta's feed. Keep **Create new**."
+      }
+    }
   }
 }

@@ -31,11 +31,14 @@ You need:
 
 ### Option A: the Deploy button (GitHub or GitLab)
 
-1. Click the **Deploy to Cloudflare** button in the
-   [template's README](https://github.com/malanta-ai/malanta-cloudflare/tree/main/template).
-2. Choose your Cloudflare account and keep the Worker name `malanta-inline`.
-3. When asked for `MALANTA_API_KEY`, paste your Malanta API key.
-4. Deploy.
+1. Sign in to the Cloudflare dashboard, then click the **Deploy to Cloudflare** button in the
+   [template's README](https://github.com/malanta-ai/malanta-cloudflare/tree/main/template), or open
+   `https://deploy.workers.cloudflare.com/?url=https://github.com/malanta-ai/malanta-cloudflare/tree/main/template`.
+2. **Git account:** choose your GitHub or GitLab account, or connect one with **New GitHub connection**. If,
+   after connecting, you land on a "Select a repository" page, open the link above again.
+3. Tick **Create private Git repository**, and keep the project name `malanta-inline`.
+4. KV namespace: keep **Create new**. When asked for `MALANTA_API_KEY`, paste your Malanta API key.
+5. Leave the build and preview settings as they are, and click **Deploy**.
 
 ### Option B: from the command line (no GitHub needed)
 
