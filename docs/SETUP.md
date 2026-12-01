@@ -44,7 +44,8 @@ Step 2 afterwards.)
 4. KV namespace: keep **Create new**. When asked for `MALANTA_API_KEY`, paste your Malanta API key.
 5. Leave the build and preview settings and the **API token** as they are.
 6. If you created the setup token: under **Advanced settings**, add a variable named `MALANTA_SETUP_TOKEN`
-   with the token as its value, and tick **Encrypt**. Optionally add `MALANTA_ENABLE_POLICY` = `true` to switch
+   with the token as its value, and tick **Encrypt** (in the Worker's Build settings later, the same thing is a
+   variable of type **Secret**). Optionally add `MALANTA_ENABLE_POLICY` = `true` to switch
    the policy on right away (otherwise it is created switched off).
 7. Click **Deploy**. With the setup token, the build log ends with `[malanta]` lines: the prerequisite checks,
    then the allow list and the policy being created. Then delete the `MALANTA_SETUP_TOKEN` variable (Worker >
@@ -74,6 +75,8 @@ The Worker starts in **report-only** mode: it logs what it would block and block
 ## Step 2: Create the policy and the allow list
 
 Skip this step if you added `MALANTA_SETUP_TOKEN` in Step 1 and the build log shows both objects created.
+You can also do it that way later: add `MALANTA_SETUP_TOKEN` as a **Secret** under Worker > Settings > Build >
+Variables and secrets, then redeploy (any commit to the repository); delete the secret afterwards.
 
 Two objects connect the Worker to Gateway:
 
