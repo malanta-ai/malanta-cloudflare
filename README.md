@@ -55,6 +55,11 @@ Follow the [setup guide](docs/SETUP.md). In short:
 
 Development: `npm install`, then `npm test`.
 
+## Support
+
+Questions and problems: **support@malanta.ai**. Security issues: **security@malanta.ai** (see
+[SECURITY.md](SECURITY.md)).
+
 ## License
 
 [MIT](LICENSE). The Funnel fonts in `packages/cloudflare/brand/fonts` are under the SIL Open Font License.
