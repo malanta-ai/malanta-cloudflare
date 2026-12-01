@@ -42,7 +42,9 @@ Step 2 afterwards.)
    after connecting, you land on a "Select a repository" page, open the link above again.
 3. Tick **Create private Git repository**, and keep the project name `malanta-inline`.
 4. KV namespace: keep **Create new**. When asked for `MALANTA_API_KEY`, paste your Malanta API key.
-5. Leave the build and preview settings and the **API token** as they are.
+5. Set **Preview command** to `npm run preview` (it builds a pull request's version without deploying it, so
+   update pull requests get a meaningful check; the default `npx wrangler preview` fails for this Worker). Leave
+   the other build settings and the **API token** as they are.
 6. If you created the setup token: under **Advanced settings**, add a variable named `MALANTA_SETUP_TOKEN`
    with the token as its value, and tick **Encrypt** (in the Worker's Build settings later, the same thing is a
    variable of type **Secret**). Optionally add `MALANTA_ENABLE_POLICY` = `true` to switch

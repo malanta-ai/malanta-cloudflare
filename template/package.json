@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "deploy": "malanta-cloudflare build",
+    "preview": "wrangler deploy --dry-run",
     "setup": "malanta-cloudflare setup"
   },
   "dependencies": {
