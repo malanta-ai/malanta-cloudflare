@@ -20,7 +20,8 @@ Features:
 - **Modes:** report-only (the default: log, block nothing), warn (with a one-hour "continue" per user and site),
   and enforce (block high-confidence indicators, warn on the rest).
 - **Allow list:** a Zero Trust list your admins manage, excluded in the policy itself.
-- **Feed updates:** daily, plus a weekly full reload; protection starts minutes after deployment.
+- **Feed updates:** daily, plus a weekly full reload; protection starts about 20 minutes after deployment and
+  grows as the first load reads the feed; loads ride out feed outages and resume where they stopped.
 - **Self-test and status pages** at `/__malanta/test-block` and `/__malanta/status` on any site behind your
   Gateway, and **alerts** to a Slack, Teams or Google Chat webhook if feed loads fail or the index goes stale.
 - **Updates:** the Worker alerts when a new version is out; Deploy-button installs get a Dependabot pull
@@ -36,10 +37,13 @@ Features:
 
 Follow the [setup guide](docs/SETUP.md). In short:
 
-1. Deploy with the button above, or without GitHub: `npx @malanta/cloudflare deploy`.
-2. Run `npx @malanta/cloudflare setup --apply` once with a short-lived API token, to create the allow list
-   and the policy.
-3. Open `https://example.com/__malanta/test-block` from a device behind your Gateway.
+1. **Deploy.** Either with the button above (tick **Create private Git repository**, set **Preview command** to
+   `npm run preview`, and paste your Malanta API key), or without GitHub: `npx @malanta/cloudflare deploy`.
+2. **Create the allow list and the Gateway policy.** In the same Deploy-button step, by adding a short-lived
+   Cloudflare token as the encrypted variable `MALANTA_SETUP_TOKEN`; or afterwards with
+   `npx @malanta/cloudflare setup --apply`; or by hand in the dashboard.
+3. **Turn the policy on and test:** open `https://example.com/__malanta/test-block` from a device behind your
+   Gateway. The Worker starts in report-only mode; switch to enforce when you're ready.
 
 ## Repository
 
