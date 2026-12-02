@@ -49,3 +49,12 @@ test("a partial index never replaces a complete or bigger Malanta index", () => 
   assert.equal(partialMayReplace(m(true, 50), 10), false);
   assert.equal(partialMayReplace(m(true, 5), 10), true);
 });
+
+test("fetchPage puts the server's own error text in the error", async () => {
+  const { fetchPage } = await import("../src/taxii.js");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => '{"title":"Bad request",\n "description":"something"}' });
+  try {
+    await assert.rejects(fetchPage("k"), (err) => err.status === 400 && /^TAXII HTTP 400: \{"title":"Bad request", "description":"something"\}$/.test(err.message));
+  } finally { globalThis.fetch = realFetch; }
+});

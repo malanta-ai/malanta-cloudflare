@@ -101,10 +101,15 @@ test("a load doesn't resume once the feed was rebuilt", async () => {
   assert.equal(env.m.has("v1:load:resume"), false);
 });
 
-test("a rejected API key stops the load at once, as a permanent error", async () => {
+test("only a rejected API key (401, 403) stops the load at once; a 400 is retried like a 5xx", async () => {
   class Permanent extends Error {}
-  const feed = fakeFeed(build(domains(40), "a"));
-  const io = { ...failingIo(feed, 1, 401), permanent: (msg) => new Permanent(msg) };
+  for (const status of [401, 403]) {
+    const io = { ...failingIo(fakeFeed(build(domains(40), "a")), 1, status), permanent: (msg) => new Permanent(msg) };
+    await assert.rejects(runLoad(fakeStep([]), fakeEnv(), { mode: "full" }, io),
+                         (err) => err instanceof Permanent && new RegExp(`rejected the API key \\(HTTP ${status}\\)`).test(err.message));
+  }
+  // A 400 reaches the Workflow as an ordinary error, which Workflows retries (the fake step doesn't retry).
+  const io = { ...failingIo(fakeFeed(build(domains(40), "a")), 1, 400), permanent: (msg) => new Permanent(msg) };
   await assert.rejects(runLoad(fakeStep([]), fakeEnv(), { mode: "full" }, io),
-                       (err) => err instanceof Permanent && /HTTP 401; not retrying/.test(err.message));
+                       (err) => !(err instanceof Permanent) && /TAXII HTTP 400/.test(err.message));
 });

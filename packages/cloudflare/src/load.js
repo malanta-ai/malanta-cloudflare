@@ -10,7 +10,8 @@
 // the end; if it changed, the pages read so far are dropped and the read starts over (at most
 // MAX_RESTARTS times). Nothing depends on when the rebuild happens.
 // TAXII errors: each step retries for about an hour (RETRY), so an outage of tens of minutes doesn't fail
-// the load; answers that won't change (a rejected API key) stop it at once (io.permanent).
+// the load. Only a rejected API key (HTTP 401 or 403) stops it at once (io.permanent). Malanta's TAXII server
+// also answers HTTP 400 now and then for a request that succeeds when repeated, so 400 is retried like a 5xx.
 // Resume: every partial publish records where the read stands (RESUME_KEY). If a full load fails anyway, the
 // next one continues from that position, on top of the published partial index, as long as the feed's build
 // marker is unchanged. (A weekly reload doesn't publish partial indexes while a complete one exists, so a
@@ -31,7 +32,7 @@ const BASE_KEYS = { block: "v1:load:resume-base:block", warn: "v1:load:resume-ba
 // 10 retries 1, 2, ..., 10 minutes apart: about 55 minutes before a step gives up.
 const RETRY = { retries: { limit: 10, delay: "1 minute", backoff: "linear" }, timeout: "10 minutes" };
 const PUBLISH_RETRY = { retries: { limit: 3, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" };
-const PERMANENT = new Set([400, 401, 403, 404]);
+const PERMANENT = new Set([401, 403]);
 
 // step: the Workflow step API (step.do). io: TAXII access and the not-retried error, replaceable in tests.
 export async function runLoad(step, env, payload, io = {}) {
@@ -45,7 +46,7 @@ export async function runLoad(step, env, payload, io = {}) {
       return await call();
     } catch (err) {
       if (PERMANENT.has(err.status)) {
-        throw io.permanent(`Malanta's TAXII server answered HTTP ${err.status}; not retrying (check MALANTA_API_KEY)`);
+        throw io.permanent(`Malanta's TAXII server rejected the API key (HTTP ${err.status}); not retrying: check MALANTA_API_KEY`);
       }
       throw err;
     }

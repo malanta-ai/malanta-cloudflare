@@ -16,7 +16,11 @@ export async function fetchPage(apiKey, { next = null, addedAfter = null, limit 
     headers: { "x-api-key": apiKey, accept: "application/taxii+json;version=2.1",
                "user-agent": "malanta-cloudflare-worker/0.1" },
   });
-  if (!res.ok) throw Object.assign(new Error(`TAXII HTTP ${res.status}`), { status: res.status });
+  if (!res.ok) {
+    // The server's own words, shortened, so an unexpected answer can be diagnosed from the Workflow's error.
+    const text = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
+    throw Object.assign(new Error(`TAXII HTTP ${res.status}${text ? `: ${text}` : ""}`), { status: res.status });
+  }
   const env = await res.json();
   return { objects: env.objects || [], next: env.next || null, more: Boolean(env.more && env.next) };
 }
