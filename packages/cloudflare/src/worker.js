@@ -7,7 +7,8 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { indexState, loadIndex, refreshIndex, decideIndex } from "./index-store.js";
 import { renderPage, renderStatus, renderNotice } from "./pages.js";
 import { onSchedule, readLoadState } from "./schedule.js";
-import { forwarder, withoutBodyForHead } from "./forward.js";
+import { forwarder, withoutBodyForHead, closedWhileForwarded } from "./forward.js";
+import { modeOf, chooseAction } from "./mode.js";
 import { runHealth, assessHealth, notify, sendTestAlert, slackWebhook, FAILURE_KEY, FIRST_KEY } from "./health.js";
 import { checkForUpdate, compareVersions, LATEST_KEY } from "./update.js";
 import { VERSION } from "./version.js";
@@ -42,7 +43,11 @@ export class GatewayMiddleware extends WorkerEntrypoint {
     try {
       res = await this.route(request, context, url, host, started, pass);
     } catch (err) {
-      log({ event: "error", stage: "handle", host, forwarded: pass.forwarded, error: String(err && err.stack || err) });
+      // A connection that closed while the site had the request (the app gave up, or the link dropped) is not a
+      // Worker failure: logged as "forward_closed", with Gateway's message.
+      const closed = pass.forwarded && closedWhileForwarded(err);
+      log({ event: closed ? "forward_closed" : "error", stage: "handle", host, forwarded: pass.forwarded,
+            error: closed ? String(err && err.message || err) : String(err && err.stack || err) });
       res = pass.recover(request);
     }
     // Gateway requires responses to HEAD requests without a body; responses from the site are left as they are.
@@ -51,7 +56,7 @@ export class GatewayMiddleware extends WorkerEntrypoint {
 
   async route(request, context, url, host, started, pass) {
     if (url.pathname === CONTINUE_PATH) return await this.acknowledge(request, url, host);
-    const mode = this.env.MODE || "report-only";
+    const { mode, invalid } = modeOf(this.env);
     if (url.pathname === TEST_BLOCK_PATH || url.pathname === TEST_WARN_PATH) {
       const kind = url.pathname === TEST_BLOCK_PATH ? "block" : "warn";
       log({ event: "self_test", host, kind, user: await safeEmail(context), mode, version: this.version() });
@@ -64,7 +69,7 @@ export class GatewayMiddleware extends WorkerEntrypoint {
       if (admins.length && !admins.includes((user || "").toLowerCase())) return pass.forward(request);
       if (url.pathname === TEST_ALERT_PATH) return await this.testAlert(request, host, user);
       log({ event: "status_view", host, user, version: this.version() });
-      const st = await this.status(mode);
+      const st = await this.status(mode, invalid);
       if (url.searchParams.get("format") === "json") {
         return new Response(JSON.stringify(st, null, 2), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       }
@@ -113,7 +118,7 @@ export class GatewayMiddleware extends WorkerEntrypoint {
   }
 
   // What the status page shows: the published index, the current load, this Worker copy, open problems.
-  async status(mode) {
+  async status(mode, invalidMode = null) {
     const now = new Date();
     const { current, manifest, status } = await readLoadState(this.env);
     const [lastFailure, first, latest] = await Promise.all([
@@ -132,7 +137,11 @@ export class GatewayMiddleware extends WorkerEntrypoint {
                           source: manifest.source || null } : null,
       load: current ? { id: current.id, mode: current.mode, started: current.started.slice(0, 19).replace("T", " "), status } : null,
       copy: copy ? { version: copy.version, partial: copy.partial } : null,
-      problems: assessHealth({ now, manifest, lastFailure, first, staleHours: Number(this.env.STALE_HOURS || 48) }),
+      problems: [
+        ...(invalidMode === null ? [] : [{ kind: "mode_invalid",
+          message: `MODE is "${invalidMode}", which isn't report-only, warn or enforce, so the Worker runs in report-only.` }]),
+        ...assessHealth({ now, manifest, lastFailure, first, staleHours: Number(this.env.STALE_HOURS || 48) }),
+      ],
       webhook: Boolean(slackWebhook(this.env)),
       checked_at: now.toISOString().slice(0, 19).replace("T", " "),
     };
@@ -235,14 +244,6 @@ const TIMEOUT = Symbol("timeout");
 
 function withBudget(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(TIMEOUT), ms))]);
-}
-
-function chooseAction(mode, tier, navigation) {
-  if (mode === "report-only") return "log";
-  if (mode === "warn") return navigation ? "warn" : "log";
-  // enforce: block-tier blocks; warn-tier warns on page navigations and is only logged otherwise.
-  if (tier === "block") return "block";
-  return navigation ? "warn" : "log";
 }
 
 function blockResponse(env, host, match, navigation) {

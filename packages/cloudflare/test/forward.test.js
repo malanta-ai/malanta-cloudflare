@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forwarder } from "../src/forward.js";
+import { forwarder, closedWhileForwarded } from "../src/forward.js";
 
 test("recover passes the request on when nothing was passed on yet", async () => {
   const calls = [];
@@ -24,4 +24,11 @@ test("HEAD responses lose their body; other methods keep it", async () => {
   assert.equal(head.status, 403); assert.equal(head.body, null);
   const get = withoutBodyForHead(new Request("https://a.example/"), new Response("page", { status: 403 }));
   assert.equal(await get.text(), "page");
+});
+
+test("a connection closed while the site had the request is recognized; other errors are not", () => {
+  assert.equal(closedWhileForwarded(new Error("WebSocket closed before session completed (code 4499)")), true);
+  assert.equal(closedWhileForwarded(new Error("WebSocket closed before session completed (code 1006)")), true);
+  assert.equal(closedWhileForwarded(new Error("Worker exceeded memory limit.")), false);
+  assert.equal(closedWhileForwarded(new Error("index manifest missing")), false);
 });

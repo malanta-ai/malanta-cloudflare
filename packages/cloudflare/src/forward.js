@@ -20,6 +20,13 @@ export function forwarder(next) {
   };
 }
 
+// The error Gateway's connection to the Worker raises when it closes while the request is with the site, for
+// example when the user's app gives up or cancels (code 4499) or the connection drops (code 1006). Not the
+// Worker's fault, so it is logged as an event of its own rather than as an error.
+export function closedWhileForwarded(err) {
+  return /WebSocket closed before session completed/.test(String(err && err.message || err));
+}
+
 // Gateway requires responses without a body for HEAD requests (and for 204, 205 and 304, which the Worker never
 // produces). Applied to the Worker's own responses: block, warning, test and status pages, and errors.
 export function withoutBodyForHead(request, response) {

@@ -90,7 +90,8 @@ Two objects connect the Worker to Gateway:
 - **`Malanta allow list`**, a Zero Trust list of domains Malanta must never block or warn on. Your admins
   manage it like any other list.
 - **`Malanta Pre-Attack Intelligence & Prevention (HTTP inline)`**, an HTTP policy with the **Forward**
-  action that sends requests to the Worker, except for domains on the allow list.
+  action that sends requests to the Worker, except for domains on the allow list and the services of a few AI
+  assistants (see [Streaming apps](#streaming-apps-and-ai-assistants)).
 
 ### Option A: the setup tool (recommended)
 
@@ -116,7 +117,8 @@ It changes nothing unless you pass `--apply`.
 2. Create a Gateway **HTTP** policy:
    - Name: `Malanta Pre-Attack Intelligence & Prevention (HTTP inline)`
    - Traffic, in the expression editor:
-     `http.request.host matches ".*" and not any(http.request.domains[*] in $<allow list ID without dashes>)`
+     `http.request.host matches ".*" and not any(http.request.domains[*] in $<allow list ID without dashes>)
+     and not any(app.ids[*] in {1199 1339 1340 1937 2430 2465 2494 2559 3096})`
    - Action: **Forward**, to the Worker `malanta-inline`
    - Order: after your other HTTP policies
    - Leave it disabled for now.
@@ -139,7 +141,8 @@ The mode is the Worker's `MODE` variable. Add or change it in the dashboard: Wor
 Secrets** (the runtime section, not the one under **Build**, which only reaches the build), type **Text**, then
 **Deploy**. Settings you make there survive updates, so you can ignore the dashboard's suggestion to copy them
 into your Wrangler configuration (if you do copy them there, the file controls them from then on). If `MODE`
-isn't set, the Worker runs in `report-only`.
+isn't set, or isn't one of the three values below, the Worker runs in `report-only`; the status page flags a value
+it doesn't recognize.
 
 | Mode | What users see |
 |---|---|
@@ -192,8 +195,25 @@ Cloudflare's Forward action, which the integration is built on, has limits that 
   Malanta policy, the Malanta Worker doesn't run for that traffic. The setup tool warns about this.
 - **Traffic that doesn't reach Gateway's HTTP filtering** (devices without WARP, or apps that pin their own
   certificates and are excluded from inspection) isn't covered.
+- **Some AI assistants' own services** skip the Worker, for the reason below.
 
 Blocking at the DNS level covers what Forward can't. Ask Malanta about the DNS option for Cloudflare Gateway.
+
+### Streaming apps and AI assistants
+
+Gateway's Forward path currently holds each request and response body until it is complete, and fails a response
+that pauses for more than 30 seconds with HTTP 500. Apps that stream, AI assistants above all, then show answers
+all at once at the end or time out.
+
+So the policy skips the services of these AI assistants, identified by Cloudflare's application catalog (which
+keeps their domains current): ChatGPT, Microsoft Copilot (both editions), Google Gemini, Perplexity, Claude,
+Cursor, Windsurf and GitHub Copilot. Only those vendors' own services are skipped. Any other domain an assistant,
+or an agent it runs on the device, connects to still goes through the Worker and is blocked or warned on as usual.
+If you have Cloudflare's recommended Do Not Inspect policy (the "Do Not Inspect" application type), some of these
+services already skip the Worker through it.
+
+If another app misbehaves the same way (a response that arrives only at the end, or a request that times out),
+add its domain to `Malanta allow list`.
 
 ## False positives and the allow list
 
@@ -222,6 +242,10 @@ only the version number from the npm registry). When one does, it alerts once an
   tell you; set the new version in `package.json` yourself.
 - **Command-line installs:** run `npx @malanta/cloudflare@latest upgrade` with a token as in Step 1,
   option B. It keeps your settings, secrets, data and schedule.
+
+Some releases also change the policy (0.1.6 added the AI-assistant exclusion). Updates deploy only the Worker, so
+run `npx @malanta/cloudflare@latest setup` with a token as in Step 2: it shows what it would change, and
+`--apply` makes the change. It keeps the policy's users, devices, order and on/off state.
 
 Every push to your repository's `main` branch deploys to the Worker that sees your users' traffic, so protect it
 in GitHub (Settings > Branches): require a pull request before merging, require the **Workers Builds** check to

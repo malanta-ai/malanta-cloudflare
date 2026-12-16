@@ -14,9 +14,20 @@ export const POLICY_DESCRIPTION =
   "Sends HTTP requests to the Malanta Worker, which blocks or warns on Malanta pre-attack indicators (IoPAs). " +
   "Created by Malanta for Cloudflare. Disable this policy to bypass Malanta.";
 
-// All HTTP except the allow list. List IDs appear in expressions without dashes.
+// AI assistants whose own services skip the Worker, as Cloudflare application IDs (Gateway API /gateway/app_types;
+// Cloudflare keeps each app's domains current). Their answers stream, and Gateway's Forward path holds a body
+// until it is complete and fails a response that pauses for over 30 seconds (seen December 2026), which breaks
+// them. Only these vendors' own services are skipped: any other domain an assistant or its agent connects to is
+// still checked. Ordered by ID.
+export const AI_ASSISTANT_APPS = [
+  [1199, "ChatGPT"], [1339, "Microsoft Copilot (Enterprise)"], [1340, "Google Gemini"], [1937, "Perplexity"],
+  [2430, "Claude"], [2465, "Cursor"], [2494, "Windsurf"], [2559, "GitHub Copilot"], [3096, "Microsoft Copilot (Free)"],
+];
+
+// All HTTP except the allow list and the AI assistants above. List IDs appear in expressions without dashes.
 export function policyTraffic(listId) {
-  return `http.request.host matches ".*" and not any(http.request.domains[*] in $${listId.replace(/-/g, "")})`;
+  return `http.request.host matches ".*" and not any(http.request.domains[*] in $${listId.replace(/-/g, "")})` +
+         ` and not any(app.ids[*] in {${AI_ASSISTANT_APPS.map(([id]) => id).join(" ")}})`;
 }
 
 // Cloudflare rewrites expressions (for example "not any(...)" to "not(any(...))"), so compare loosely.

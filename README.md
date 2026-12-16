@@ -27,8 +27,9 @@ Features:
 - **Updates:** the Worker alerts when a new version is out; Deploy-button installs get a Dependabot pull
   request, command-line installs run `npx @malanta/cloudflare@latest upgrade`.
 
-Built on Cloudflare's Gateway Forward action, so it shares its limits: HTTPS needs TLS decryption, and WebSocket
-connections bypass it. See [What it doesn't cover](docs/SETUP.md#what-it-doesnt-cover).
+Built on Cloudflare's Gateway Forward action, so it shares its limits: HTTPS needs TLS decryption, WebSocket
+connections bypass it, and streamed responses are held until complete, so the policy skips the services of a few AI
+assistants. See [What it doesn't cover](docs/SETUP.md#what-it-doesnt-cover).
 
 ## Requirements
 
