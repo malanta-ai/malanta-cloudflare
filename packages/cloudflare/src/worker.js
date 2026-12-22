@@ -9,6 +9,7 @@ import { renderPage, renderStatus, renderNotice } from "./pages.js";
 import { onSchedule, readLoadState } from "./schedule.js";
 import { forwarder, withoutBodyForHead, closedWhileForwarded, notStored } from "./forward.js";
 import { modeOf, chooseAction } from "./mode.js";
+import { ACK_COOKIE, ACK_SECONDS, ackCookie } from "./ack.js";
 import { runHealth, assessHealth, notify, sendTestAlert, slackWebhook, FAILURE_KEY, FIRST_KEY } from "./health.js";
 import { checkForUpdate, compareVersions, LATEST_KEY } from "./update.js";
 import { VERSION } from "./version.js";
@@ -17,7 +18,6 @@ import { FeedLoad } from "./workflow.js";
 // TaxiiLoad: an earlier name of FeedLoad, kept for deployments that bind it.
 export { FeedLoad, FeedLoad as TaxiiLoad };
 
-const ACK_COOKIE = "__malanta_ack";
 const CONTINUE_PATH = "/__malanta/continue";
 // Reserved paths the Worker answers on any site, for users behind the customer's Gateway:
 // the self-test pages (no real block; they work in every mode) and the status page.
@@ -25,7 +25,6 @@ const TEST_BLOCK_PATH = "/__malanta/test-block";
 const TEST_WARN_PATH = "/__malanta/test-warn";
 const STATUS_PATH = "/__malanta/status";
 const TEST_ALERT_PATH = "/__malanta/test-alert"; // POST, from the status page's button
-const ACK_SECONDS = 3600;
 
 export class GatewayMiddleware extends WorkerEntrypoint {
   async handle(request, context, next) {
@@ -192,12 +191,12 @@ export class GatewayMiddleware extends WorkerEntrypoint {
     }
     const until = now() + ACK_SECONDS;
     const value = `${until}.${await sign(this.env, `ack|${host}|${until}`)}`;
-    log({ event: "ack", host, until });
+    log({ event: "ack", host, until, scheme: url.protocol.replace(":", "") });
     return new Response(null, {
       status: 302,
       headers: {
         location: safeTo,
-        "set-cookie": `${ACK_COOKIE}=${value}; Path=/; Max-Age=${ACK_SECONDS}; Secure; HttpOnly; SameSite=Lax`,
+        "set-cookie": ackCookie(value, url.protocol === "https:"),
         "cache-control": "no-store",
       },
     });
