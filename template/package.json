@@ -9,7 +9,7 @@
     "setup": "malanta-cloudflare setup"
   },
   "dependencies": {
-    "@malanta/cloudflare": "0.1.7"
+    "@malanta/cloudflare": "0.1.8"
   },
   "devDependencies": {
     "wrangler": "^4.169.1"
