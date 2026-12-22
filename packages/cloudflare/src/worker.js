@@ -7,7 +7,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { indexState, loadIndex, refreshIndex, decideIndex } from "./index-store.js";
 import { renderPage, renderStatus, renderNotice } from "./pages.js";
 import { onSchedule, readLoadState } from "./schedule.js";
-import { forwarder, withoutBodyForHead, closedWhileForwarded } from "./forward.js";
+import { forwarder, withoutBodyForHead, closedWhileForwarded, notStored } from "./forward.js";
 import { modeOf, chooseAction } from "./mode.js";
 import { runHealth, assessHealth, notify, sendTestAlert, slackWebhook, FAILURE_KEY, FIRST_KEY } from "./health.js";
 import { checkForUpdate, compareVersions, LATEST_KEY } from "./update.js";
@@ -171,7 +171,8 @@ export class GatewayMiddleware extends WorkerEntrypoint {
 
     if (action === "block") return blockResponse(this.env, host, match, navigation);
     if (action === "warn" && !acked) return await this.warnResponse(host, url, match);
-    return next(acked ? withoutAckCookie(request) : request);
+    if (!acked) return next(request);
+    return notStored(await next(withoutAckCookie(request)));
   }
 
   version() {

@@ -27,6 +27,17 @@ export function closedWhileForwarded(err) {
   return /WebSocket closed before session completed/.test(String(err && err.message || err));
 }
 
+// A page the user chose to continue to on a flagged site, marked so the browser doesn't store it. A stored copy
+// would show on later visits without a request, so the Worker could neither warn again once the one-hour
+// acknowledgment ends nor log the visit. Status, headers and body pass through unchanged otherwise; the body
+// streams and is never read.
+export function notStored(response) {
+  const r = new Response(response.body, response);
+  r.headers.set("cache-control", "no-store");
+  r.headers.delete("expires");
+  return r;
+}
+
 // Gateway requires responses without a body for HEAD requests (and for 204, 205 and 304, which the Worker never
 // produces). Applied to the Worker's own responses: block, warning, test and status pages, and errors.
 export function withoutBodyForHead(request, response) {

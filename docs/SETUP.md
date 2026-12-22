@@ -147,7 +147,7 @@ it doesn't recognize.
 | Mode | What users see |
 |---|---|
 | `report-only` (default) | Nothing. Matches are logged in the Worker's logs as `"event":"match"`. |
-| `warn` | A warning page on matching sites, with a choice to continue for one hour. |
+| `warn` | A warning page on matching sites, with a choice to continue for one hour. Pages a user continues to aren't kept in the browser's cache, so the warning returns after the hour. |
 | `enforce` | High-confidence matches are blocked; the others get the warning page. |
 
 A good path: a few days in `report-only`, review the matches in the Worker's logs (Workers > `malanta-inline` >
